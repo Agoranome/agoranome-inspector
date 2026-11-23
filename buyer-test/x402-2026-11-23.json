@@ -1,0 +1,280 @@
+{
+ "counts": {
+  "fits_measured": 1,
+  "found_in_top_3": 1,
+  "listings": 16,
+  "rewrite_ranks_higher": 0,
+  "rewrites_dropped": 1,
+  "rewrites_kept": 15
+ },
+ "format": 1,
+ "kind": "agoranome.buyer-test",
+ "listings": [
+  {
+   "expects": "A Markdown brief with JSON tables on one address's Bazaar listings this week (price, payers, calls, price percentile, repeat use) and the categories it sells in, for $0.01.",
+   "fits_measured": false,
+   "in_running": 0,
+   "job": "brief on an x402 pay-to address's listings and categories",
+   "listed_usd": "0.01",
+   "measured": {
+    "payable_on_sheet": false
+   },
+   "rank_now": null,
+   "rank_with_rewrite": null,
+   "resource": "https://api.agoranome.com/v1/briefs/address",
+   "rewrite": "GET by pay-to address: a Markdown brief, tables also as JSON, on the address's Bazaar listings this week (category, price, payers, calls, price percentile, repeat use) and its categories' repeat demand. Listed at $0.01; not payable on the newest inspection.",
+   "rewrite_dropped": [],
+   "why": "The listing describes a payable 402 offer at $0.01, but on the newest sheet the inspector got no offer that could be paid."
+  },
+  {
+   "expects": "One section of a Markdown/JSON brief on one x402 category (demand, prices, survival or rivals) for $0.02.",
+   "fits_measured": false,
+   "in_running": 0,
+   "job": "x402 category research: demand, prices, survival, top sellers",
+   "listed_usd": "0.02",
+   "measured": {
+    "payable_on_sheet": false
+   },
+   "rank_now": null,
+   "rank_with_rewrite": null,
+   "resource": "https://api.agoranome.com/v1/briefs/category",
+   "rewrite": "GET by category and chapter: one section of a category brief (repeat demand by week, price p10/median/p90, survival of new listings one to four weeks on, or sellers with most payers) in Markdown with JSON tables. Listed at $0.02 per section; not payable on the newest inspection.",
+   "rewrite_dropped": [],
+   "why": "It lists a payable $0.02 offer, but the inspector measured no payable offer on the newest sheet."
+  },
+  {
+   "expects": "A signed receipt for a $0.10 contribution to the evidence commons.",
+   "fits_measured": false,
+   "in_running": 0,
+   "job": "contribute payment to a data commons with receipt",
+   "listed_usd": "0.10",
+   "measured": {
+    "payable_on_sheet": false
+   },
+   "rank_now": null,
+   "rank_with_rewrite": null,
+   "resource": "https://api.agoranome.com/v1/commons/fund",
+   "rewrite": "GET: records a contribution to the free evidence commons and returns a signed receipt. Listed at $0.10; not payable on the newest inspection. Free sample at /v1/commons/fund/sample.",
+   "rewrite_dropped": [],
+   "why": "It lists a payable $0.10 offer, but no payable offer was measured on the newest sheet."
+  },
+  {
+   "expects": "Up to five offers in a category ranked by delivery odds from the seller's own paid calls, with price and ordering rule, for $0.002.",
+   "fits_measured": false,
+   "in_running": 0,
+   "job": "which paid x402 endpoints in a category actually deliver",
+   "listed_usd": "0.002",
+   "measured": {
+    "payable_on_sheet": false
+   },
+   "rank_now": null,
+   "rank_with_rewrite": null,
+   "resource": "https://api.agoranome.com/v1/facts/delivers",
+   "rewrite": "GET by category, optional price cap and network: the five offers in that category with the highest delivery odds from the seller's own paid calls, with price, listing, order rule and whether odds are validated. Listed at $0.002; not payable on the newest inspection.",
+   "rewrite_dropped": [],
+   "why": "It lists a $0.002 payable offer, but the inspector found no payable offer on the newest sheet."
+  },
+  {
+   "expects": "A signed fact giving banded shares of an address's payers and revenue from sweeps/graders and from repeat non-sweep payers over 7 or 30 days, for $0.002.",
+   "fits_measured": false,
+   "in_running": 0,
+   "job": "payer mix of an x402 seller address on Base",
+   "listed_usd": "0.002",
+   "measured": {
+    "payable_on_sheet": false
+   },
+   "rank_now": null,
+   "rank_with_rewrite": null,
+   "resource": "https://api.agoranome.com/v1/facts/payer-mix",
+   "rewrite": "GET by Base pay-to address: signed banded shares (under 10% to over 75%) of payers and revenue over 7 or 30 days that look like sweeps or graders, and that returned without being sweeps; sweeps checked on up to 100 sampled payers. Listed at $0.002; not payable on the newest inspection.",
+   "rewrite_dropped": [],
+   "why": "It lists a $0.002 payable offer, but the newest sheet measured it as not payable."
+  },
+  {
+   "expects": "A signed percentile of a given price among established sellers in a category, with 95% range, median, p10, p90 and seller count, for $0.001.",
+   "fits_measured": false,
+   "in_running": 0,
+   "job": "is an x402 price high or low for its category",
+   "listed_usd": "0.001",
+   "measured": {
+    "payable_on_sheet": false
+   },
+   "rank_now": null,
+   "rank_with_rewrite": null,
+   "resource": "https://api.agoranome.com/v1/facts/price-position",
+   "rewrite": null,
+   "rewrite_dropped": [
+    "a number not in the listing or the measurements"
+   ],
+   "why": "It lists a $0.001 payable offer, but no payable offer was measured on the newest sheet."
+  },
+  {
+   "expects": "A signed figure of 30-day repeat calls in a Bazaar category versus a month before, with 95% range and share of all repeat calls, for $0.002.",
+   "fits_measured": false,
+   "in_running": 0,
+   "job": "repeat buyer demand trend for an x402 category",
+   "listed_usd": "0.002",
+   "measured": {
+    "payable_on_sheet": false
+   },
+   "rank_now": null,
+   "rank_with_rewrite": null,
+   "resource": "https://api.agoranome.com/v1/facts/repeat-demand",
+   "rewrite": "GET by category: signed 30-day repeat calls in a Bazaar category from the newest weekly snapshot, against a month before with a 95% range, plus the category's share of all repeat calls; sweeps and new sellers excluded. Listed at $0.002; not payable on the newest inspection.",
+   "rewrite_dropped": [],
+   "why": "It lists a $0.002 payable offer, but the newest sheet shows it not payable."
+  },
+  {
+   "expects": "A signed fact with an MCP server's grade, score, stop findings, sign-in, listed tools and a digest of tool descriptions, for $0.002.",
+   "fits_measured": false,
+   "in_running": 0,
+   "job": "check if an MCP server changed since approval",
+   "listed_usd": "0.002",
+   "measured": {
+    "payable_on_sheet": false
+   },
+   "rank_now": null,
+   "rank_with_rewrite": null,
+   "resource": "https://api.agoranome.com/v1/facts/server-standing",
+   "rewrite": "GET by MCP server with a public report card: signed grade and score, confirmed stop findings, sign-in, listed tools and a digest of tool descriptions, parameters and hints from the newest read. Listed at $0.002; not payable on the newest inspection.",
+   "rewrite_dropped": [],
+   "why": "It lists a $0.002 payable offer, but the inspector measured no payable offer on the newest sheet."
+  },
+  {
+   "expects": "A signed share of similar new Bazaar listings still listed four weeks later, with 95% range and seller count, for $0.002.",
+   "fits_measured": false,
+   "in_running": 0,
+   "job": "survival odds of new x402 listing after four weeks",
+   "listed_usd": "0.002",
+   "measured": {
+    "payable_on_sheet": false
+   },
+   "rank_now": null,
+   "rank_with_rewrite": null,
+   "resource": "https://api.agoranome.com/v1/facts/survival",
+   "rewrite": "GET by category, price and method: signed share of new Bazaar listings in the same category, price band and method still listed four weeks after appearing, with 95% range and seller count; states which filters held. Listed at $0.002; not payable on the newest inspection.",
+   "rewrite_dropped": [],
+   "why": "It lists a $0.002 payable offer, but no payable offer was measured on the newest sheet."
+  },
+  {
+   "expects": "The full weekly x402 demand insights report for a given week, for $0.05.",
+   "fits_measured": false,
+   "in_running": 0,
+   "job": "weekly x402 demand insights full report",
+   "listed_usd": "0.05",
+   "measured": {
+    "payable_on_sheet": false
+   },
+   "rank_now": null,
+   "rank_with_rewrite": null,
+   "resource": "https://api.agoranome.com/v1/machine/insights",
+   "rewrite": "GET by ISO week: the full weekly x402 demand insights report; a missing week returns 404 and cancels settlement. Listed at $0.05; not payable on the newest inspection. Free sample at /v1/machine/insights/sample.",
+   "rewrite_dropped": [],
+   "why": "It lists a $0.05 payable offer, but the newest sheet measured it as not payable."
+  },
+  {
+   "expects": "One page of the weekly insights report (e.g. demand gaps, movers, price index) as JSON and Markdown with sources, for $0.01.",
+   "fits_measured": false,
+   "in_running": 0,
+   "job": "single page of weekly x402 demand insights report",
+   "listed_usd": "0.01",
+   "measured": {
+    "payable_on_sheet": false
+   },
+   "rank_now": null,
+   "rank_with_rewrite": null,
+   "resource": "https://api.agoranome.com/v1/machine/insights/page",
+   "rewrite": "GET by page and optional week: one page of the weekly x402 demand insights report (repeat demand, demand gaps, movers, price index, weak descriptions, or GET vs POST) as JSON with Markdown and cited sources. Listed at $0.01; not payable on the newest inspection.",
+   "rewrite_dropped": [],
+   "why": "It lists a $0.01 payable offer, but no payable offer was measured on the newest sheet."
+  },
+  {
+   "expects": "Confirmation that a wallet and client can pay, plus what is known about the wallet and a suggested next tool, for $0.001.",
+   "fits_measured": true,
+   "in_running": 36,
+   "job": "test x402 wallet payment with a cheap call",
+   "listed_usd": "0.001",
+   "measured": {
+    "asked_usd": "0.001",
+    "fair_offer_block": true,
+    "payable_on_sheet": true,
+    "price": "asked what it lists"
+   },
+   "rank_now": 1,
+   "rank_with_rewrite": 1,
+   "resource": "https://api.agoranome.com/v1/machine/ping",
+   "rewrite": "GET payment test: confirms a wallet and client can pay, and returns the commons' label for the wallet, its payments here and a suggested next tool. Asks $0.001, as listed. Free sample at /v1/machine/ping/sample.",
+   "rewrite_dropped": [],
+   "why": "Measured payable at $0.001, matching its listed price, with a Fair Offer block."
+  },
+  {
+   "expects": "A signed verdict (within, outside or incomplete) with each mandate check's status and reason, for $0.01.",
+   "fits_measured": false,
+   "in_running": 0,
+   "job": "verify cart and payment against AP2 mandates",
+   "listed_usd": "0.01",
+   "measured": {
+    "payable_on_sheet": false
+   },
+   "rank_now": null,
+   "rank_with_rewrite": null,
+   "resource": "https://api.agoranome.com/v1/mandates/check",
+   "rewrite": "POST AP2 0.2 mandate claims, or a Loyal Agents authorization file and one purchase: a signed verdict (within, outside or incomplete) with each check satisfied, violated or not checked and why. Listed at $0.01; not payable on the newest inspection. Rules free at /contents.",
+   "rewrite_dropped": [],
+   "why": "It lists a $0.01 payable offer, but the newest sheet measured it as not payable."
+  },
+  {
+   "expects": "One section of a monthly edition in Markdown with JSON tables, for $0.05.",
+   "fits_measured": false,
+   "in_running": 0,
+   "job": "monthly x402 market report section",
+   "listed_usd": "0.05",
+   "measured": {
+    "payable_on_sheet": false
+   },
+   "rank_now": null,
+   "rank_with_rewrite": null,
+   "resource": "https://api.agoranome.com/v1/monthly/chapter",
+   "rewrite": "GET by edition and chapter: one section of a monthly edition (seller survival, buyer depth, openings, Fair Offer index, prices, buyer agents, adoption, agent registry) in Markdown with JSON tables. Listed at $0.05; not payable on the newest inspection.",
+   "rewrite_dropped": [],
+   "why": "It lists a $0.05 payable offer, but no payable offer was measured on the newest sheet."
+  },
+  {
+   "expects": "A ranked list of paid x402/MPP endpoints fitting a plain-words job under a price cap, by a published rule, for $0.001.",
+   "fits_measured": false,
+   "in_running": 0,
+   "job": "find paid API endpoint for a task under budget",
+   "listed_usd": "0.001",
+   "measured": {
+    "payable_on_sheet": false
+   },
+   "rank_now": null,
+   "rank_with_rewrite": null,
+   "resource": "https://api.agoranome.com/v1/pick",
+   "rewrite": "GET by job description and budget: paid x402 and MPP endpoints that fit the job under the price cap, ranked by a published rule (payable this week, asked listed price, Fair Offer block, fit, lower price; two per seller). Listed at $0.001; not payable on the newest inspection.",
+   "rewrite_dropped": [],
+   "why": "It lists a $0.001 payable offer, but the newest sheet measured it as not payable."
+  },
+  {
+   "expects": "A ranked list of paid on-chain data endpoints under a price cap by a published rule, for $0.001.",
+   "fits_measured": false,
+   "in_running": 0,
+   "job": "find on-chain data API under a price cap",
+   "listed_usd": "0.001",
+   "measured": {
+    "payable_on_sheet": false
+   },
+   "rank_now": null,
+   "rank_with_rewrite": null,
+   "resource": "https://api.agoranome.com/v1/pick/onchain-data",
+   "rewrite": "GET by budget: paid on-chain data endpoints (x402 and MPP) payable this week under the price cap, ranked by asked-listed price, Fair Offer block, fit, then lower price, two per seller; not by delivery odds. Listed at $0.001; not payable on the newest inspection.",
+   "rewrite_dropped": [],
+   "why": "It lists a $0.001 payable offer, but no payable offer was measured on the newest sheet."
+  }
+ ],
+ "made_at": "2026-11-23T18:31:12.511613+00:00",
+ "made_by": "A model read Agoranome's own listings as a buyer would; code ran the fair pick and checked the rewrites. Not part of the signed book; it decides nothing, and nothing applies the rewrites.",
+ "model": "claude-opus-5-5",
+ "rule": "pick-1",
+ "sheet": "x402-2026-11-23"
+}
