@@ -38,6 +38,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from agoranome_inspector import archive
 from agoranome_inspector import changes as changes_lib
 from agoranome_inspector import charts
 from agoranome_inspector import links as links_lib
@@ -74,8 +75,9 @@ def write_head(site: Path, book: Book) -> Dict[str, Any]:
 
 
 def load_sheet(site: Path, entry: Dict[str, Any]) -> Dict[str, Any]:
-    """A sheet the book already holds, read from the site after its hash is checked against the book."""
-    data = (site / entry["body"]["file"]).read_bytes()
+    """A sheet the book already holds, read from the site (or its release asset, once moved: archive.py) after its
+    hash is checked against the book."""
+    data = archive.read_site(site, entry["body"]["file"])
     if sha256_hex(data) != entry["body"]["sha256"]:
         raise RuntimeError(f"{entry['body']['file']} on disk does not match the book")
     return json.loads(data)
@@ -748,10 +750,12 @@ def write_index(site: Path, book: Book) -> None:
     sections += (_pick_section(entries) + _bestbuy_section(entries) + _trigger_section(entries)
                  + _shelf_section(entries) + _disputes_section(entries) + _beside_section(site))
     own = _own_books_section(_pledge_section(entries) + _accounts_section(entries) + _gates_section(entries))
+    gone = archive.moved(site)      # files older than twelve weeks, now release assets (archive.py)
+    at = lambda rel: archive.href(gone, rel)   # noqa: E731
     rows = "".join(
         f"<tr><td>{e(sheet_lib.market_of(x['body']))}</td><td>{e(x['body']['id'])}</td><td>{x['body']['rows']:,}</td>"
-        f"<td><a href=\"{e(x['body']['file'])}\">JSON</a> · <a href=\"{e(x['body']['csv']['file'])}\">CSV</a>"
-        + (f" · <a href=\"{e(x['body']['restated']['file'])}\">restated under "
+        f"<td><a href=\"{e(at(x['body']['file']))}\">JSON</a> · <a href=\"{e(at(x['body']['csv']['file']))}\">CSV</a>"
+        + (f" · <a href=\"{e(at(x['body']['restated']['file']))}\">restated under "
            f"{e(x['body']['restated']['rule']['to'])}</a>" if x['body'].get('restated') else "") + "</td>"
         f"<td><code>{e(x['body']['root'] or '')}</code></td></tr>" for x in reversed(sheets))
     body = f"""<p class="eyebrow">Agoranome inspector</p>

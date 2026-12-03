@@ -535,6 +535,20 @@ their prices. It is marked as sold by the Lab, not by the inspector, it is in no
 row depends on it. An x402 sheet's `selection.left` splits the listings that left it since the sheet before into
 two totals: no longer in the index, and still listed but under the bar of payers (never a reason per listing).
 
+### Older files
+
+GitHub Pages serves a site of at most 1 GB, and each week adds about 15 MB of sheets, their tables and pick tables.
+So the weekly run keeps the files of the newest twelve weeks on the site and moves an older sheet, table, pick
+table, restatement or sample to an asset of a release named for its month (`archive-2026-11`), with `archive.json`
+on the site saying where each went (`archive.py`; `agoranome-inspector archive-plan` and `archive-apply`). The
+newest file of each kind and market never moves. A file leaves the site only after its asset has been read back
+from the release and matched the book, and the page, `sitemap.xml` and the Croissant files then point to the asset.
+
+The book is not touched: it keeps each file's SHA-256. `verify`, `proof` and `record` follow `archive.json` for a
+file that is no longer on the site, only to a release asset of a GitHub repository, and check the bytes against the
+book as for any other file, so `archive.json` needs no trust. The first files move in February 2027, twelve weeks
+after the first sheet of 11 Nov 2026.
+
 ## Running the inspector
 
 ```sh
@@ -582,6 +596,12 @@ It needs, once, in the repository's settings:
    `https://agoranome.github.io/agoranome-inspector/`, forwards there.
 4. **Secrets and variables, Actions, secret `BASE_RPC`** (optional): a Base mainnet RPC address for the signs from
    the chain. Without it the run skips them and says so.
+5. **Secret `BASE_RPC_2`** (optional): a second Base RPC from another provider, tried whenever the first gives no
+   answer.
+6. **Secret `HF_TOKEN`** (optional, with the variable `HF_DATASET`): a Hugging Face token with write access to the
+   dataset the sheets are mirrored to. Without it the mirror step does nothing.
+
+Moving older files to release assets uses the workflow's own token and needs nothing set.
 
 Each market in the repository variable `RUN_MARKETS` (`x402 mpp` when it is not set; `x402` for x402 alone) runs
 in turn into the same book. A market whose run fails publishes nothing that week; the others are still published,

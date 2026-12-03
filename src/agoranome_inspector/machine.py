@@ -259,7 +259,9 @@ def robots() -> str:
     return f"User-agent: *\nAllow: /\n\nSitemap: {SITE}{SITEMAP}\n"
 
 
-def sitemap(entries: List[Dict[str, Any]], best_buys: bool) -> str:
+def sitemap(entries: List[Dict[str, Any]], best_buys: bool, gone: Optional[Dict[str, Any]] = None) -> str:
+    """The site's addresses; a file moved to a release asset (archive.py) is no longer one of them."""
+    gone = gone or {}
     sheets = entries_of("sheet", entries)
     newest = (sheets[-1].get("time") or "")[:10] if sheets else ""
     urls: List[Tuple[str, str]] = [("", newest), (INDEX, newest), (LLMS, newest)]
@@ -270,7 +272,8 @@ def sitemap(entries: List[Dict[str, Any]], best_buys: bool) -> str:
         urls += [(e["body"]["file"], day), ((e["body"].get("csv") or {}).get("file") or "", day),
                  (f"{CROISSANT_DIR}/{e['body']['id']}.json", day)]
     lines = "".join(f"<url><loc>{html.escape(SITE + path)}</loc>" + (f"<lastmod>{day}</lastmod>" if day else "")
-                    + "</url>\n" for path, day in urls if path is not None and (path or path == ""))
+                    + "</url>\n" for path, day in urls
+                    if path is not None and (path or path == "") and path not in gone)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + lines + "</urlset>\n")
 
@@ -339,11 +342,13 @@ def dataset_jsonld(index: Optional[Dict[str, Any]]) -> str:
     return f'<script type="application/ld+json">{text}</script>'
 
 
-def croissant(entry: Dict[str, Any], columns: List[str]) -> Dict[str, Any]:
-    """One sheet as a Croissant 1.0 dataset: its JSON and CSV files with their hashes, and the CSV's columns."""
+def croissant(entry: Dict[str, Any], columns: List[str],
+              url: Callable[[str], str] = lambda rel: SITE + rel) -> Dict[str, Any]:
+    """One sheet as a Croissant 1.0 dataset: its JSON and CSV files with their hashes, and the CSV's columns. `url`
+    gives a file's address: its release asset once it has left the site (archive.py)."""
     b = entry["body"]
     files: List[Dict[str, Any]] = [{"@type": "cr:FileObject", "@id": "json", "name": f"{b['id']}.json",
-                                    "contentUrl": SITE + b["file"], "encodingFormat": "application/json",
+                                    "contentUrl": url(b["file"]), "encodingFormat": "application/json",
                                     "sha256": str(b["sha256"]).removeprefix("0x")}]
     out: Dict[str, Any] = {
         "@context": CROISSANT_CONTEXT, "@type": "sc:Dataset", "conformsTo": CROISSANT,
@@ -359,7 +364,7 @@ def croissant(entry: Dict[str, Any], columns: List[str]) -> Dict[str, Any]:
     csv = b.get("csv") or {}
     if csv.get("file"):
         files.append({"@type": "cr:FileObject", "@id": "csv", "name": f"{b['id']}.csv",
-                      "contentUrl": SITE + csv["file"], "encodingFormat": "text/csv",
+                      "contentUrl": url(csv["file"]), "encodingFormat": "text/csv",
                       "sha256": str(csv.get("sha256") or "").removeprefix("0x")})
         if columns:
             out["recordSet"] = [{"@type": "cr:RecordSet", "@id": "rows", "name": "rows",
@@ -563,7 +568,10 @@ def write_all(site: Path, entries: List[Dict[str, Any]], read_sheet: Callable[[D
     (site / INDEX).write_bytes(json.dumps(index, indent=1, sort_keys=True).encode("utf-8") + b"\n")
     (site / LLMS).write_text(llms_txt(index), encoding="utf-8")
     (site / ROBOTS).write_text(robots(), encoding="utf-8")
-    (site / SITEMAP).write_text(sitemap(entries, best_buys), encoding="utf-8")
+    from agoranome_inspector import archive
+
+    gone = archive.moved(site)
+    (site / SITEMAP).write_text(sitemap(entries, best_buys, gone), encoding="utf-8")
     folder = site / CROISSANT_DIR
     folder.mkdir(exist_ok=True)
     for entry in entries_of("sheet", entries):
@@ -573,6 +581,12 @@ def write_all(site: Path, entries: List[Dict[str, Any]], read_sheet: Callable[[D
         if csv_file and (site / csv_file).exists():
             with (site / csv_file).open(encoding="utf-8") as f:
                 columns = f.readline().strip().split(",")
-        path.write_bytes(canonical(croissant(entry, columns)) + b"\n")
+        elif path.exists():     # the CSV has moved to a release asset: its columns are the ones already described
+            try:
+                held = json.loads(path.read_text(encoding="utf-8"))
+                columns = [f["name"] for f in (held.get("recordSet") or [{}])[0].get("field") or []]
+            except (OSError, ValueError, KeyError, IndexError, TypeError):
+                columns = []
+        path.write_bytes(canonical(croissant(entry, columns, lambda rel: archive.href(gone, rel, SITE))) + b"\n")
     write_rows(site, entries, read)
     return index

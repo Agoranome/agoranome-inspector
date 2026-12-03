@@ -24,7 +24,7 @@ checked against the book there (the card says how). Nothing is uploaded that the
 import json
 import shutil
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Callable, Dict, List, Optional
 
 from agoranome_inspector import machine
 from agoranome_inspector.book import entries_of, parse
@@ -111,8 +111,12 @@ seller can pay to change a row.
 """
 
 
-def stage(site: Path, out: Path) -> Dict[str, Any]:
-    """The folder to upload, from a site whose machine files are written (publish.write_index)."""
+def stage(site: Path, out: Path, get: Optional[Callable[[str], bytes]] = None) -> Dict[str, Any]:
+    """The folder to upload, from a site whose machine files are written (publish.write_index). A sheet file that
+    has moved to a release asset (archive.py) is read from there; each file is checked against the book."""
+    from agoranome_inspector import archive
+    from agoranome_inspector.canonical import sha256_hex
+
     entries = parse((site / "book.jsonl").read_text(encoding="utf-8"))
     index = json.loads((site / machine.INDEX).read_text(encoding="utf-8"))
     if out.exists():
@@ -120,9 +124,16 @@ def stage(site: Path, out: Path) -> Dict[str, Any]:
     (out / "sheets").mkdir(parents=True)
     files = 0
     for e in entries_of("sheet", entries):
-        for rel in (e["body"]["file"], (e["body"].get("csv") or {}).get("file")):
-            if rel and (site / rel).exists():
-                shutil.copyfile(site / rel, out / rel)
+        for ref in (e["body"], e["body"].get("csv") or {}):
+            rel = ref.get("file")
+            if not rel:
+                continue
+            try:
+                data = archive.read_site(site, rel, get)
+            except (OSError, ValueError):
+                continue
+            if sha256_hex(data) == ref.get("sha256"):
+                (out / rel).write_bytes(data)
                 files += 1
     if (site / machine.CROISSANT_DIR).exists():
         shutil.copytree(site / machine.CROISSANT_DIR, out / machine.CROISSANT_DIR)

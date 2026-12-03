@@ -55,6 +55,7 @@ jobs:
           INSPECTOR_FIRST_KID: ${{ vars.INSPECTOR_FIRST_KID }}
           BASE_RPC: ${{ secrets.BASE_RPC }}
           BASE_RPC_2: ${{ secrets.BASE_RPC_2 }}
+          GH_TOKEN: ${{ github.token }}     # only to upload older sheet files as release assets (archive.py)
           RUN_MARKETS: ${{ vars.RUN_MARKETS }}
           PUBLISH_ANYWAY: ${{ github.event.inputs.publish_anyway == 'true' && 'yes' || '' }}
         run: bash scripts/weekly.sh 2>&1 | tee "$RUNNER_TEMP/weekly.log"

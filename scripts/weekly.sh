@@ -89,6 +89,30 @@ if [ -f "$SITE/book.jsonl" ]; then
     echo "::warning::The lab's gates were not put in the book this week; see the log above."
   fi
   touch "$SITE/.nojekyll"
+  # Sheet files older than twelve weeks move to release assets named for their month (archive.py), to keep the site
+  # under GitHub Pages' size limit. Each asset is read back and matched to the book before its file leaves the site;
+  # archive.json says where it went. Only with a GitHub token (GH_TOKEN); a failure leaves every file where it was.
+  if [ -n "${GH_TOKEN:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
+    ARCHIVE="$PRIVATE/archive"
+    if "$INSPECTOR" archive-plan "$SITE" --out "$ARCHIVE"; then
+      uploaded=yes
+      for dir in "$ARCHIVE"/archive-*; do
+        [ -d "$dir" ] || continue
+        tag="$(basename "$dir")"
+        gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "Older sheet files, ${tag#archive-}" \
+          --notes "Files of the open sheet moved off the site after twelve weeks. The book names each file's SHA-256." \
+          || uploaded=""
+        gh release upload "$tag" "$dir"/* --clobber || uploaded=""
+      done
+      if [ -n "$uploaded" ]; then
+        "$INSPECTOR" archive-apply "$SITE" --plan "$ARCHIVE/plan.json" \
+          --url-base "https://github.com/$GITHUB_REPOSITORY/releases/download" \
+          || echo "::warning::Some older sheet files were not moved; they stay on the site. See the log above."
+      else
+        echo "::warning::Older sheet files were not uploaded this week; they stay on the site."
+      fi
+    fi
+  fi
   # A pinned first key, once Shariar has published it as the repository variable INSPECTOR_FIRST_KID.
   "$INSPECTOR" verify "$SITE" --all ${INSPECTOR_FIRST_KID:+"--key=$INSPECTOR_FIRST_KID"}
   (

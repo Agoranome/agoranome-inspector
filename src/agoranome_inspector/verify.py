@@ -64,12 +64,16 @@ def http_get(url: str, timeout: float = 60.0) -> bytes:
 
 
 def opener(source: str, get: Callable[[str], bytes] = http_get) -> Callable[[str], bytes]:
-    """Read a published file by its path in the site, from a URL or a local directory."""
+    """Read a published file by its path in the site, from a URL or a local directory. A file older than twelve
+    weeks may have moved to a release asset: archive.json says where, and the bytes are checked against the book
+    like any others (archive.py)."""
+    from agoranome_inspector import archive
+
     if source.startswith(("https://", "http://")):
         base = source.rstrip("/") + "/"
-        return lambda rel: get(urljoin(base, rel))
+        return archive.follow(lambda rel: get(urljoin(base, rel)), get)
     root = Path(source)
-    return lambda rel: (root / rel).read_bytes()
+    return archive.follow(lambda rel: (root / rel).read_bytes(), get)
 
 
 def _safe(rel: str) -> str:
@@ -585,8 +589,17 @@ def check_machine_files(source: str, read: Callable[[str], bytes], entries: List
     """index.json names only what the book signed, and each seller's rows file is a record that checks and holds
     every row of its host on the newest sheet (machine.py). A site made before 3 Dec 2026 has neither: nothing to
     check. Every host's file is checked with --all on a site on disk; a site read over the web checks 20 of them."""
-    from agoranome_inspector import machine
+    from agoranome_inspector import archive, machine
 
+    try:
+        manifest = json.loads(read(archive.MANIFEST))
+    except Exception:   # noqa: BLE001 - nothing has moved yet
+        manifest = None
+    if manifest is not None:
+        problems = archive.check(manifest, entries)
+        report.add("archive.json", not problems,
+                   f"{len(manifest.get('files') or {}):,} older file(s) moved to release assets, each read from there "
+                   "and checked against the book" if not problems else "; ".join(problems[:5]))
     try:
         found = json.loads(read(machine.INDEX))
     except Exception:   # noqa: BLE001 - absent on older sites

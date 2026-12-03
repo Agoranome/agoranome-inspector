@@ -270,6 +270,33 @@ def _publish_sample(site_dir: str, found: dict, sheet_entry: dict, signer) -> No
                       "summary": entry["body"]["summary"]["answer"]}))
 
 
+def cmd_archive_plan(args) -> int:
+    """Copy the sheet files older than the kept weeks into folders by release, for the workflow to upload
+    (archive.py). Nothing leaves the site here."""
+    from agoranome_inspector import archive
+
+    found = archive.plan(Path(args.site), Path(args.out), args.keep_weeks)
+    print(json.dumps({"due": len(found["files"]), "tags": found["tags"], "skipped": found["skipped"]}))
+    return 0
+
+
+def cmd_archive_apply(args) -> int:
+    """Read each uploaded asset back; only a file whose asset matches the book leaves the site and is named in
+    archive.json. Then the pages and machine files are written again so their links follow (archive.py)."""
+    from agoranome_inspector import archive
+    from agoranome_inspector.book import Book
+    from agoranome_inspector.publish import BOOK, write_index
+    from agoranome_inspector.verify import http_get
+
+    site = Path(args.site)
+    planned = json.loads(Path(args.plan).read_text(encoding="utf-8"))
+    out = archive.apply(site, planned, args.url_base, http_get)
+    if out["moved"]:
+        write_index(site, Book(str(site / BOOK)))
+    print(json.dumps(out))
+    return 0 if not out["kept"] else 1
+
+
 def cmd_hub_stage(args) -> int:
     """The folder the weekly run uploads to the Hugging Face dataset (hub.py)."""
     from agoranome_inspector import hub
@@ -1002,6 +1029,19 @@ def parser() -> argparse.ArgumentParser:
     cl.add_argument("--period", help="close this month (again, after a late statement)")
     cl.add_argument("--key-file")
     cl.set_defaults(func=cmd_close)
+
+    ap = sub.add_parser("archive-plan", help="copy sheet files older than the kept weeks, by release, to upload")
+    ap.add_argument("site")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--keep-weeks", type=int, default=12)
+    ap.set_defaults(func=cmd_archive_plan)
+
+    aa = sub.add_parser("archive-apply", help="read the uploaded assets back, then move the files off the site")
+    aa.add_argument("site")
+    aa.add_argument("--plan", required=True)
+    aa.add_argument("--url-base", required=True,
+                    help="https://github.com/<owner>/<repo>/releases/download")
+    aa.set_defaults(func=cmd_archive_apply)
 
     hs = sub.add_parser("hub-stage", help="the folder the weekly run uploads to its Hugging Face dataset")
     hs.add_argument("site")
