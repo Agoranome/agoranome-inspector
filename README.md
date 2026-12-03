@@ -154,6 +154,17 @@ sheet-2 first, so a change of rule is never counted as a change in the market.
 A rule never changes once a sheet is published under it. A new rule gets a new name, and each sheet names the
 rule it was judged by, so an old sheet always verifies under its own rule.
 
+### Below the bar: the week's sample
+
+The x402 sheet asks only listings with 3 or more payers in 30 days (3,796 of 91,149 on 30 Nov 2026). Each run also
+draws 300 listings at random from those with 1 or 2 payers, one per resource, ordered by the SHA-256 of the run's id
+and the resource (so no seller can place itself in the draw), and asks them exactly as the sheet's are asked, under
+the same rule (`sample.py`, `--sample`, 0 for none). They are signed apart, as a `sample` entry and
+`samples/<id>-sample.json` with its CSV: a sheet in every check, so the verifier judges every row again, and checks
+the draw the entry states. They are in no figure of the sheet: not its summary, charts, pick table, best buys,
+operators, change log or `index.json`'s coverage. Only how many were drawn from how many is published, never a payer
+count.
+
 ### What the sheet cannot see
 
 - **What a paying buyer is asked.** An endpoint can tell the inspector apart (its User-Agent says what it is, and

@@ -290,12 +290,28 @@ def _coverage_line(cover: Optional[Dict[str, Any]]) -> str:
     where = "Coinbase's index" if "coinbase" in str(cover.get("index") or "") else "the index"
     text = (f"<strong>{cover['rows']:,}</strong> of the {cover['index_listings']:,} listings in {e(where)} "
             f"({e(cover['share'])}) had {cover['min_payers_30d']} or more payers in 30 days. Only they are on the "
-            "sheet; the rest are not asked.")
+            "sheet.")
     left = cover.get("left") or {}
     if left.get("left"):
         text += (f" Of the {left['left']:,} that left the sheet since {e(str(left.get('since')))}: "
                  f"{e(machine.left_words(left))}.")
     return f"<p>{text}</p>\n"
+
+
+def _sample_section(entries: List[Dict[str, Any]]) -> str:
+    """The newest sample below the bar (sample.py, S7): its own section, never in a figure above it."""
+    from agoranome_inspector import sample as sample_lib
+
+    found = entries_of("sample", entries)
+    if not found:
+        return ""
+    e = html.escape
+    b = found[-1]["body"]
+    return (f"<h2>Below the bar: a sample</h2>\n<p>With sheet {e(b['of']['id'])}: "
+            f"{e(sample_lib.line(b))} They are signed apart, in <a href=\"{e(b['file'])}\">{e(b['file'])}</a> "
+            f"(<a href=\"{e(b['csv']['file'])}\">CSV</a>), and are in no figure, chart, pick table or best buy on "
+            "this page. The draw is by the SHA-256 of the run's id and each listing, so no seller can place itself "
+            "in it.</p>\n")
 
 
 def _programs_section(index: Optional[Dict[str, Any]]) -> str:
@@ -728,6 +744,7 @@ def write_index(site: Path, book: Book) -> None:
                      f"{links_lib.PLATFORM_HOSTS} hosts share are a platform's and link nobody. A link is a fact "
                      f"beside the rows, never a verdict: <a href=\"{e(link_entries[-1]['body']['file'])}\">the "
                      f"links and their evidence</a>.</p>\n")
+    sections += _sample_section(entries)
     sections += (_pick_section(entries) + _bestbuy_section(entries) + _trigger_section(entries)
                  + _shelf_section(entries) + _disputes_section(entries) + _beside_section(site))
     own = _own_books_section(_pledge_section(entries) + _accounts_section(entries) + _gates_section(entries))

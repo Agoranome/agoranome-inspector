@@ -120,7 +120,7 @@ def coverage_line(cover: Optional[Dict[str, Any]]) -> str:
     if not cover:
         return ""
     line = (f"{cover['rows']:,} of the {cover['index_listings']:,} listings in the index ({cover['share']}) had "
-            f"{cover['min_payers_30d']} or more payers in 30 days and are on this sheet; the rest are not asked.")
+            f"{cover['min_payers_30d']} or more payers in 30 days and are on this sheet.")
     return line
 
 
@@ -160,6 +160,8 @@ def index_body(entries: List[Dict[str, Any]], read_sheet: Callable[[Dict[str, An
         pick = next((e for e in reversed(entries_of("pick", entries)) if e["body"].get("market") == market), None)
         signs = next((e for e in reversed(entries_of("signs", entries))
                       if (e["body"].get("market") or sheet_lib.MARKET) == market), None)
+        drawn = next((e for e in reversed(entries_of("sample", entries))
+                      if (e["body"].get("of") or {}).get("id") == b["id"]), None)
         restated = next((e for e in reversed(entries_of("restatement", entries))
                          if (e["body"].get("sheet") or {}).get("seq") == entry["seq"]), None)
         probe = (sheet or {}).get("probe") or {}
@@ -180,6 +182,12 @@ def index_body(entries: List[Dict[str, Any]], read_sheet: Callable[[Dict[str, An
                               for_sheet=((signs or {}).get("body", {}).get("sheet") or {}).get("id")),
             "elsewhere": elsewhere(market),
         }
+        if drawn is not None:
+            from agoranome_inspector import sample as sample_lib
+
+            item["sample"] = _pointer(drawn, id=drawn["body"]["id"], csv=drawn["body"].get("csv"),
+                                      pool=drawn["body"].get("pool"), drawn=drawn["body"].get("drawn"),
+                                      words=sample_lib.line(drawn["body"]) + " In no figure of the sheet.")
         cover = coverage(b, sheet)
         if cover:
             item["coverage"] = cover
@@ -240,7 +248,7 @@ def check_index(found: Dict[str, Any], entries: List[Dict[str, Any]]) -> List[st
         if e is None or e.get("kind") != "sheet" or e["hash"] != sheet.get("hash") or any(
                 e["body"].get(k) != sheet.get(k) for k in ("id", "file", "sha256", "root", "rows", "rule")):
             problems.append(f"index.json {market} sheet: not the sheet entry it names")
-        for name in ("changes", "operators", "pick", "signs"):
+        for name in ("changes", "operators", "pick", "signs", "sample"):
             pointer(f"{market} {name}", item.get(name))
         pointer(f"{market} restated", sheet.get("restated"))
     pointer("best_buy", found.get("best_buy"))
@@ -281,6 +289,8 @@ def llms_txt(index: Dict[str, Any]) -> str:
         cover = item.get("coverage")
         if cover:
             lines.append(f"  {coverage_line(cover)}")
+        if item.get("sample"):
+            lines.append(f"  [A sample below the bar]({SITE}{item['sample']['file']}): {item['sample']['words']}")
         lines.append(f"  One seller's rows, with Merkle proofs: {SITE}{item['rows_by_host']['file']} (the hosts "
                      f"are listed in {SITE}{item['rows_by_host']['index']}).")
         for name, words in (("pick", "pick table (the fair pick ranks it)"), ("changes", "change log"),

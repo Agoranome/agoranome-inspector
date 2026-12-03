@@ -27,10 +27,11 @@ The run file this writes is private: it holds the index's demand counts, which t
 unless told otherwise (see bazaar.py).
 """
 
+import hashlib
 import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional
 
@@ -48,6 +49,9 @@ def _now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
+SAMPLE = 300                     # listings under the bar drawn and asked each x402 run (S7)
+
+
 @dataclass
 class Settings:
     concurrency: int = 16          # hosts asked at the same time
@@ -62,6 +66,10 @@ class Settings:
     # turn (MPP, whose catalog states no demand: on 30 Nov 2026 the same first 100 of mpp.orthogonal.com's 580 were
     # asked every week and 480 never were).
     rotate: Optional[int] = None
+    # Listings under the bar (1 or 2 payers in 30 days) drawn at random each x402 run and asked the same way, signed
+    # apart as the week's sample and in no figure of the sheet (S7, 3 Dec 2026). 0 draws none.
+    sample: int = SAMPLE
+    sample_budget_seconds: float = 1800.0
 
 
 def window(listings: int, per_host: int, rotate: Optional[int]) -> Optional[int]:
@@ -142,6 +150,31 @@ def left_since(previous: Optional[Dict[str, Any]], chosen: List[Dict[str, Any]],
             "under_bar": len(gone & listed), "min_payers_30d": min_payers}
 
 
+def under_bar(listings: List[Dict[str, Any]], chosen: List[Dict[str, Any]], min_payers: int
+              ) -> List[Dict[str, Any]]:
+    """The listings with at least one payer but fewer than the bar, one per resource (the busiest copy), leaving out
+    any resource the sheet already has."""
+    taken = {x["resource"] for x in chosen}
+    best: Dict[str, Dict[str, Any]] = {}
+    for x in listings:
+        r = x.get("resource")
+        if not r or r in taken or not 1 <= int(x.get("payers_30d") or 0) < min_payers:
+            continue
+        kept = best.get(r)
+        if kept is None or (x["payers_30d"], x.get("calls_30d", 0)) > (kept["payers_30d"], kept.get("calls_30d", 0)):
+            best[r] = x
+    return sorted(best.values(), key=lambda x: x["resource"])
+
+
+def draw(pool: List[Dict[str, Any]], n: int, seed: str) -> List[Dict[str, Any]]:
+    """`n` listings drawn from the pool by the SHA-256 of the seed and each resource: random to any seller, the
+    same for anyone who draws again from the same pool and seed."""
+    if n <= 0:
+        return []
+    key = lambda x: hashlib.sha256(f"{seed}\n{x['resource']}".encode("utf-8")).hexdigest()   # noqa: E731
+    return sorted(sorted(pool, key=key)[:n], key=lambda x: x["resource"])
+
+
 def run(run_id: Optional[str] = None, *, reader: Optional[IndexReader] = None,
         fetcher: Optional[SafeFetcher] = None, settings: Optional[Settings] = None,
         clock: Callable[[], str] = _now, previous: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -157,6 +190,17 @@ def run(run_id: Optional[str] = None, *, reader: Optional[IndexReader] = None,
     seen = ask_all(chosen, fetcher, settings, clock=clock)
     ended = clock()
     left = left_since(previous, chosen, index["listings"], settings.min_payers)
+    sample = None
+    if settings.sample > 0:
+        pool = under_bar(index["listings"], chosen, settings.min_payers)
+        seed = run_id or f"x402-{started[:10]}"
+        drawn = draw(pool, settings.sample, seed)
+        sample_started = clock()
+        sample_seen = ask_all(drawn, fetcher, replace(settings, budget_seconds=min(
+            settings.budget_seconds, settings.sample_budget_seconds)), clock=clock)
+        sample = {"seed": seed, "pool": len(pool), "drawn": drawn, "seen": sample_seen,
+                  "probe": {"started": sample_started, "ended": clock(), "asked": len(sample_seen),
+                            "chosen": len(drawn)}}
     return {
         "kind": RUN_KIND,
         "id": run_id or f"x402-{started[:10]}",
@@ -168,4 +212,5 @@ def run(run_id: Optional[str] = None, *, reader: Optional[IndexReader] = None,
                   "asked": len(seen), "chosen": len(chosen)},
         "listings": chosen,
         "seen": seen,
+        **({"sample": sample} if sample is not None else {}),
     }

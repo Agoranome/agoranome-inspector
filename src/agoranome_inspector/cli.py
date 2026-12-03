@@ -203,10 +203,10 @@ def cmd_keygen(args) -> int:
 
 
 def _settings(args):
-    from agoranome_inspector.measure import Settings
+    from agoranome_inspector.measure import SAMPLE, Settings
 
     return Settings(concurrency=args.concurrency, per_host=args.per_host, budget_seconds=args.budget,
-                    min_payers=args.min_payers)
+                    min_payers=args.min_payers, sample=getattr(args, "sample", SAMPLE))
 
 
 def cmd_measure(args) -> int:
@@ -244,6 +244,30 @@ def cmd_publish(args) -> int:
     return 0
 
 
+def _publish_sample(site_dir: str, found: dict, sheet_entry: dict, signer) -> None:
+    """The week's sample below the bar (sample.py), signed apart after the sheet. A sample that fails is left out
+    with a warning: the sheet stands without it."""
+    from agoranome_inspector import sample as sample_lib
+    from agoranome_inspector.book import Book
+    from agoranome_inspector.publish import BOOK, write_head, write_index
+
+    site = Path(site_dir)
+    book = Book(str(site / BOOK))
+    try:
+        built = sample_lib.build(found)
+        if built is None:
+            return
+        entry = sample_lib.publish(site, book, built, sheet_entry, signer)
+    except (OSError, ValueError, KeyError, RuntimeError) as e:
+        print(f"::warning title=Sample not published::the sample below the bar was left out: "
+              f"{type(e).__name__}: {e}"[:400], file=sys.stderr)
+        return
+    write_index(site, book)
+    write_head(site, book)
+    print(json.dumps({"sample": entry["body"]["id"], "drawn": entry["body"]["drawn"], "pool": entry["body"]["pool"],
+                      "summary": entry["body"]["summary"]["answer"]}))
+
+
 def cmd_run(args) -> int:
     from agoranome_inspector import sheet as sheet_lib
     from agoranome_inspector.checks import before_signing
@@ -276,6 +300,8 @@ def cmd_run(args) -> int:
     if reasons:
         note(args.site, signer, "Published past the check before signing, by the operator's choice: "
              + "; ".join(reasons) + ".", refs={"sheet": built["id"]})
+    if found.get("sample"):
+        _publish_sample(args.site, found, out["sheet"], signer)
     print(json.dumps({"summary": built["summary"], "head": out["head"],
                       "pick_rows": out["pick"]["body"]["rows"] if out.get("pick") else None}))
     return 0
@@ -872,6 +898,8 @@ def parser() -> argparse.ArgumentParser:
         sp.add_argument("--per-host", type=int, default=100)
         sp.add_argument("--budget", type=float, default=3 * 3600, help="seconds for the whole run")
         sp.add_argument("--min-payers", type=int, default=3)
+        sp.add_argument("--sample", type=int, default=300, help="x402: listings under the bar drawn at random, "
+                        "asked the same way and signed apart from the sheet (default 300; 0 for none)")
 
     m = sub.add_parser("measure", help="read the index and ask every listing with real demand")
     m.add_argument("--out", required=True)

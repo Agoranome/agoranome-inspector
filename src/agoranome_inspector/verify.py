@@ -50,7 +50,7 @@ from agoranome_inspector.rules import RULES
 
 MAX_BYTES = 256 * 1024 * 1024
 SAFE_PATH = re.compile(
-    r"^(sheets|changes|links|picks|signs|best-buy|disputes|restatements)/[A-Za-z0-9._-]+\.(json|csv)$")
+    r"^(sheets|changes|links|picks|signs|best-buy|disputes|restatements|samples)/[A-Za-z0-9._-]+\.(json|csv)$")
 
 
 def http_get(url: str, timeout: float = 60.0) -> bytes:
@@ -178,6 +178,21 @@ def check_sheet(read: Callable[[str], bytes], entries: List[Dict[str, Any]], ent
             continue
         check_changes(read, entries, log_entry, sheet, report)
     return sheet
+
+
+def check_sample(read: Callable[[str], bytes], entries: List[Dict[str, Any]], entry: Dict[str, Any],
+                 report: Report) -> None:
+    """The week's sample below the bar (sample.py): a sheet in every check, and the draw its entry states."""
+    from agoranome_inspector import sample as sample_lib
+
+    built = check_sheet(read, entries, entry, report)
+    if built is None:
+        return
+    b = entry["body"]
+    problems = sample_lib.check(entry, built, entries)
+    report.add(f"sample {b.get('id')}", not problems,
+               f"{b.get('drawn')} drawn from {b.get('pool')} under the bar of {b.get('under_payers_30d')} payers, "
+               f"signed apart from {(b.get('of') or {}).get('id')}" if not problems else "; ".join(problems))
 
 
 def check_restatement(read: Callable[[str], bytes], entries: List[Dict[str, Any]], entry: Dict[str, Any],
@@ -650,6 +665,9 @@ def verify(source: str, sheet_id: Optional[str] = None, *, pinned_kid: Optional[
         check_bestbuy(read, entries, entry, report)
     for entry in entries_of("restatement", entries):
         check_restatement(read, entries, entry, report)
+    drawn = entries_of("sample", entries)
+    for entry in (drawn if every else drawn[-1:]):
+        check_sample(read, entries, entry, report)
     reported = entries_of("reports", entries)
     for entry in (reported if every else reported[-1:]):
         check_reports(read, entries, entry, report, chain_rpc, post)
