@@ -347,6 +347,12 @@ is a platform's and counted apart; a host with more than 20,000 transfers in the
 read. `signs/<id>.json` holds counts only: no payer is named, and Coinbase's Bazaar figures are never used. The
 verifier checks the file against its sheet and, with `--chain`, reads three hosts again.
 
+Every seller on the sheet is read (until 3 Dec 2026 only the busiest 500, so about 1,200 had no signs), the busiest
+first, for at most 90 minutes (`--budget-seconds`): a seller not reached by then is `not_read` and the file says it
+is not complete. A block range the RPC refuses is halved, and grows back after eight answers in a row, never past
+the largest range it answered once a larger one was refused. A second RPC (`BASE_RPC_2`) is tried whenever the
+first gives no answer.
+
 Signs are facts beside a row. No verdict and no rank under `pick-1` or `best-buy-1` uses them; a later rule will say
 so before it does.
 

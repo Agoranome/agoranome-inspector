@@ -59,10 +59,12 @@ GAP_BLOCKS = 900          # 30 minutes between sessions
 SWEEP_BLOCKS = 1_800      # an hour either side of a one-session payer's payments
 SWEEP_HOSTS = 5
 BUSY = 20_000
-MAX_HOSTS = 500
+MAX_HOSTS = 0             # every seller on the sheet (S9, 3 Dec 2026; 500 before, so 1,200 sellers had no signs)
 BATCH = 100
 CHUNK = 10_000
 MIN_CHUNK = 500
+MAX_CHUNK = BLOCKS_PER_DAY
+GROW_AFTER = 8            # answers in a row at one range before the range is doubled again
 FINALITY = 10             # blocks left off the head
 RECHECK = 3
 TRIES = 4                 # tries of one call on one RPC before the next RPC
@@ -95,8 +97,8 @@ def _address(topic: str) -> str:
 def targets(sheet: Dict[str, Any], rank: Optional[Dict[str, float]] = None,
             max_hosts: int = MAX_HOSTS) -> Tuple[Dict[str, List[str]], Set[str]]:
     """Each host's pay-to addresses for USDC on Base, as its endpoints named them on the sheet, the busiest
-    `max_hosts` first (by `rank`, a private ordering never published, else by rows); and the addresses more than one
-    host names (a platform's)."""
+    `max_hosts` first (by `rank`, a private ordering never published, else by rows; 0 for every host); and the
+    addresses more than one host names (a platform's)."""
     pay_to: Dict[str, Set[str]] = defaultdict(set)
     rows_of: Dict[str, int] = defaultdict(int)
     for r in sheet.get("rows") or []:
@@ -116,8 +118,18 @@ def targets(sheet: Dict[str, Any], rank: Optional[Dict[str, float]] = None,
             named[a] += 1
     shared = {a for a, n in named.items() if n > 1}
     rank = rank or {}
-    order = sorted(pay_to, key=lambda h: (-rank.get(h, 0), -rows_of[h], h))[:max(max_hosts, 0)]
+    order = busiest_first(pay_to, rank, rows_of)
+    if max_hosts and max_hosts > 0:
+        order = order[:max_hosts]
     return {h: sorted(pay_to[h]) for h in sorted(order)}, shared
+
+
+def busiest_first(pay_to: Dict[str, Any], rank: Optional[Dict[str, float]] = None,
+                  rows_of: Optional[Dict[str, int]] = None) -> List[str]:
+    """Hosts in the order they are read: by `rank` (private), then by rows, then by name. When the run's time runs
+    out, the quietest are the ones left "not_read"."""
+    rank, rows_of = rank or {}, rows_of or {}
+    return sorted(pay_to, key=lambda h: (-rank.get(h, 0), -rows_of.get(h, 0), h))
 
 
 class ChainReader:
@@ -136,6 +148,7 @@ class ChainReader:
             raise ValueError("no RPC to read the chain from")
         self.rpcs, self.rpc = rpcs, rpcs[0]
         self.post, self.chunk, self.pause, self.sleep, self.tries = post, chunk, pause, sleep, max(1, tries)
+        self.ceiling, self.streak, self.good = max(chunk, MAX_CHUNK), 0, 0
 
     def call(self, method: str, params: list) -> Any:
         start = self.rpcs.index(self.rpc)
@@ -173,10 +186,20 @@ class ChainReader:
             except ValueError:
                 if self.chunk <= MIN_CHUNK:
                     raise
-                self.chunk = max(MIN_CHUNK, self.chunk // 2)     # a refused range: half of it, and on
+                # A refused range: half of it, and on. Until 3 Dec 2026 the halved range stayed for every later
+                # call; now it grows back after GROW_AFTER answers in a row, never past the largest range that was
+                # answered once a larger one has been refused (a refused range is not asked again and again).
+                asked = stop - block + 1
+                self.ceiling = max(MIN_CHUNK, min(self.ceiling, self.good if 0 < self.good < asked else asked - 1))
+                self.chunk = max(MIN_CHUNK, min(self.ceiling, asked // 2))
+                self.streak = 0
                 continue
             out.extend(found or [])
+            self.good = max(self.good, stop - block + 1)
             block = stop + 1
+            self.streak += 1
+            if self.streak >= GROW_AFTER and self.chunk < self.ceiling:
+                self.chunk, self.streak = min(self.ceiling, self.chunk * 2), 0
             if self.pause:
                 self.sleep(self.pause)
         return out
@@ -255,7 +278,16 @@ def build(sheet: Dict[str, Any], reader: ChainReader, *, rank: Optional[Dict[str
     pay_to, shared = targets(sheet, rank, max_hosts)
     end = reader.head() - FINALITY
     start = end - days * BLOCKS_PER_DAY + 1
-    readable = sorted({a for addresses in pay_to.values() for a in addresses} - shared)
+    # The busiest sellers' addresses first, so that a run out of time leaves the quietest unread.
+    rows_of: Dict[str, int] = defaultdict(int)
+    for r in sheet.get("rows") or []:
+        rows_of[r.get("host")] += 1
+    readable, seen = [], set(shared)
+    for host in busiest_first(pay_to, rank, rows_of):
+        for a in pay_to[host]:
+            if a not in seen:
+                seen.add(a)
+                readable.append(a)
     deadline = clock() + budget_seconds if budget_seconds else None
     rows, done, busy = read(reader, readable, start, end, deadline=deadline, clock=clock)
     hosts, counted_rows = [], {}

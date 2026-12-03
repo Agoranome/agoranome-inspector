@@ -972,8 +972,10 @@ def parser() -> argparse.ArgumentParser:
                          "first gives no answer")
     sg.add_argument("--private", help="the private run directory (its index counts order the reading only)")
     sg.add_argument("--days", type=int, default=30)
-    sg.add_argument("--max-hosts", type=int, default=500)
-    sg.add_argument("--budget-seconds", type=float, default=2400)
+    sg.add_argument("--max-hosts", type=int, default=0, help="read at most this many sellers, busiest first "
+                    "(default 0: every seller on the sheet)")
+    sg.add_argument("--budget-seconds", type=float, default=5400, help="stop reading after this long; sellers not "
+                    "reached are \"not_read\" and the file says it is incomplete (default 90 minutes)")
     sg.add_argument("--key-file")
     sg.set_defaults(func=cmd_signs)
 
