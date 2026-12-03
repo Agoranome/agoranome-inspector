@@ -576,7 +576,12 @@ service.
 ### The weekly run
 
 The workflow `Weekly sheet` (`.github/workflows/weekly.yml`, running `scripts/weekly.sh`) runs every Monday at
-06:17 UTC and can be started by hand from the Actions tab. It takes the published site from the `gh-pages` branch,
+06:17 UTC and can be started by hand from the Actions tab. GitHub's own schedule came 9.5 to 13 hours late on each of
+the last three Mondays of November 2026, so the Agoranome Lab's Cloud Scheduler starts it at that time through
+GitHub's workflow-dispatch API (the Lab's `deploy/gcp/bootstrap.sh inspector-start`, with a token limited to this
+repository's Actions), and GitHub's schedule stays as a back-up. A start that finds a market's sheet signed in the
+last 72 hours does not run that market again, and runs nothing after it when no market is left; start it by hand
+with "run again" to run one anyway. It takes the published site from the `gh-pages` branch,
 runs the inspector into it, verifies the whole site with the one command, and only then commits it back to
 `gh-pages`, which GitHub Pages serves. The git history of `gh-pages` is a second record of every week.
 

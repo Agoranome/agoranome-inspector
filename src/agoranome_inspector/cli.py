@@ -297,6 +297,33 @@ def cmd_archive_apply(args) -> int:
     return 0 if not out["kept"] else 1
 
 
+def cmd_published(args) -> int:
+    """Exit 0 when the book holds a sheet of the market signed within the last hours, else 1. The weekly run is
+    started by the Lab's Cloud Scheduler and by GitHub's own schedule as a back-up, which often comes hours later:
+    the second start finds the week's sheet and runs nothing (S12)."""
+    from datetime import datetime, timedelta, timezone
+
+    from agoranome_inspector import sheet as sheet_lib
+    from agoranome_inspector.book import Book, entries_of
+    from agoranome_inspector.publish import BOOK
+
+    site = Path(args.site)
+    if not (site / BOOK).exists():
+        return 1
+    now = (datetime.fromisoformat(args.now.replace("Z", "+00:00")) if args.now
+           else datetime.now(timezone.utc))
+    since = now - timedelta(hours=args.within_hours)
+    for e in reversed(entries_of("sheet", Book(str(site / BOOK)).entries())):
+        if sheet_lib.market_of(e["body"]) != args.market:
+            continue
+        signed = datetime.fromisoformat(str(e.get("time")).replace("Z", "+00:00"))
+        if signed >= since:
+            print(json.dumps({"market": args.market, "sheet": e["body"].get("id"), "signed": e.get("time")}))
+            return 0
+        break
+    return 1
+
+
 def cmd_hub_stage(args) -> int:
     """The folder the weekly run uploads to the Hugging Face dataset (hub.py)."""
     from agoranome_inspector import hub
@@ -1042,6 +1069,13 @@ def parser() -> argparse.ArgumentParser:
     aa.add_argument("--url-base", required=True,
                     help="https://github.com/<owner>/<repo>/releases/download")
     aa.set_defaults(func=cmd_archive_apply)
+
+    pb = sub.add_parser("published", help="exit 0 when a sheet of the market was signed within the last hours")
+    pb.add_argument("site")
+    pb.add_argument("--market", required=True)
+    pb.add_argument("--within-hours", type=float, default=72.0)
+    pb.add_argument("--now", help=argparse.SUPPRESS)
+    pb.set_defaults(func=cmd_published)
 
     hs = sub.add_parser("hub-stage", help="the folder the weekly run uploads to its Hugging Face dataset")
     hs.add_argument("site")

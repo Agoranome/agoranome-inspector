@@ -36,9 +36,27 @@ fi
 # A sheet the check before signing holds is not published, and a market whose run fails (its catalog unreadable,
 # say) publishes nothing: the other markets still run and are published, then the job fails so that GitHub tells
 # the repository's owner. After looking at a held sheet, start the workflow by hand with "publish anyway".
+# The Lab's Cloud Scheduler starts this run on Mondays at 06:17 UTC (S12); GitHub's own schedule stays as a back-up and
+# has come 9.5 to 13 hours late. A market whose sheet was signed in the last 72 hours is not run again, unless the run
+# was started by hand with "run again" (RUN_AGAIN). When no market is left, nothing after this runs either.
+todo=""
+for market in ${RUN_MARKETS:-x402 mpp}; do
+  if [ -z "${RUN_AGAIN:-}" ] && "$INSPECTOR" published "$SITE" --market "$market" --within-hours 72 >/dev/null; then
+    echo "The $market sheet was signed in the last 72 hours; it is not run again."
+  else
+    todo="$todo $market"
+  fi
+done
+if [ -z "$todo" ]; then
+  echo "Every market's sheet was signed in the last 72 hours: nothing to run."
+  echo "ran=no" >> "${GITHUB_OUTPUT:-/dev/null}"
+  exit 0
+fi
+echo "ran=yes" >> "${GITHUB_OUTPUT:-/dev/null}"
+
 held=""
 failed=""
-for market in ${RUN_MARKETS:-x402 mpp}; do
+for market in $todo; do
   set +e
   "$INSPECTOR" run "$SITE" --market "$market" --private "$PRIVATE" ${PUBLISH_ANYWAY:+--publish-anyway} ${RUN_ARGS:-}
   code=$?

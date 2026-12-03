@@ -7,7 +7,7 @@ Start at [index.json](https://inspector.agoranome.com/index.json): the newest sh
 ## Sheets
 
 - [x402-2026-11-23](https://inspector.agoranome.com/sheets/x402-2026-11-23.json) (x402, rule sheet-1, 8 rows; [CSV](https://inspector.agoranome.com/sheets/x402-2026-11-23.csv)): one row per listing, with `listed`, `seen` and `verdict`.
-  8 of the 9 listings in the index (88.9%) had 3 or more payers in 30 days and are on this sheet; the rest are not asked.
+  8 of the 9 listings in the index (88.9%) had 3 or more payers in 30 days and are on this sheet.
   One seller's rows, with Merkle proofs: https://inspector.agoranome.com/rows/x402/<host>.json (the hosts are listed in https://inspector.agoranome.com/rows/x402/index.json).
   [pick table (the fair pick ranks it)](https://inspector.agoranome.com/picks/x402-2026-11-23.json)
   [change log](https://inspector.agoranome.com/changes/x402-2026-11-23.json)
