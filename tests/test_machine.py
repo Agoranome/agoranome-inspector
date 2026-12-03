@@ -120,3 +120,25 @@ def test_a_run_states_where_the_listings_that_left_went(tmp_path, monkeypatch, c
     sheet = json.loads((site / newest["body"]["file"]).read_text())
     left = sheet["selection"]["left"]
     assert left["since"] == "2026-11-16" and left["left"] == left["not_in_index"] + left["under_bar"]
+
+
+def test_the_hub_copy_holds_the_signed_files_and_a_card(tmp_path, monkeypatch, capsys):
+    """S10: the folder the weekly run uploads to the Hugging Face dataset, only with the HF_TOKEN secret."""
+    import hashlib
+
+    site, kid = two_weeks(tmp_path, monkeypatch, capsys)
+    out = tmp_path / "hub"
+    assert main(["hub-stage", str(site), "--out", str(out)]) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert said["markets"] == ["x402"] and said["files"] == 4
+    entries = entries_of_site(site)
+    for e in [x for x in entries if x["kind"] == "sheet"]:
+        data = (out / e["body"]["file"]).read_bytes()
+        assert "0x" + hashlib.sha256(data).hexdigest() == e["body"]["sha256"]
+    assert (out / "book.jsonl").read_bytes() == (site / "book.jsonl").read_bytes()
+    readme = (out / "README.md").read_text()
+    assert readme.startswith("---\nlicense: cc-by-4.0") and "config_name: x402_sheet-2\n  default: true" in readme
+    assert f"--key={kid}" in readme and "mirror" in readme
+    assert (out / "croissant" / "2026-11-23.json").exists()
+    # Each market's config names its tables one by one, so a sheet whose id names no market is loaded all the same.
+    assert "    - sheets/2026-11-16.csv\n    - sheets/2026-11-23.csv\n" in readme

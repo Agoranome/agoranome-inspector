@@ -524,6 +524,11 @@ byte for byte the same when nothing changed:
   `rows/<market>/index.json` lists the hosts and the sheet they were made from. Rewritten only when a newer sheet
   comes. `verify --all` on a site on disk checks every host's file; over the web it checks 20 of them.
 
+With the `HF_TOKEN` secret, the weekly run also copies every sheet's CSV and JSON, its Croissant file, `index.json`
+and the book to a Hugging Face dataset (the `HF_DATASET` variable, `Agoranome/open-sheet` by default), with a card
+whose configs load each market under each rule by name (`hub.py`, `agoranome-inspector hub-stage`). It is a mirror:
+the card says how to check a file against the book on the site. Without the secret the step does nothing.
+
 `elsewhere`, in `index.json` and in each rows file, names paid answers the Agoranome Lab sells that the sheet does not
 give (a live re-read of a seller, the fair pick by API, which offers deliver), as routes, with the Lab's catalog for
 their prices. It is marked as sold by the Lab, not by the inspector, it is in no signed file, and no verdict, order or

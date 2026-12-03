@@ -270,6 +270,14 @@ def _publish_sample(site_dir: str, found: dict, sheet_entry: dict, signer) -> No
                       "summary": entry["body"]["summary"]["answer"]}))
 
 
+def cmd_hub_stage(args) -> int:
+    """The folder the weekly run uploads to the Hugging Face dataset (hub.py)."""
+    from agoranome_inspector import hub
+
+    print(json.dumps(hub.stage(Path(args.site), Path(args.out))))
+    return 0
+
+
 def cmd_run(args) -> int:
     from agoranome_inspector import sheet as sheet_lib
     from agoranome_inspector.checks import before_signing
@@ -994,6 +1002,11 @@ def parser() -> argparse.ArgumentParser:
     cl.add_argument("--period", help="close this month (again, after a late statement)")
     cl.add_argument("--key-file")
     cl.set_defaults(func=cmd_close)
+
+    hs = sub.add_parser("hub-stage", help="the folder the weekly run uploads to its Hugging Face dataset")
+    hs.add_argument("site")
+    hs.add_argument("--out", required=True)
+    hs.set_defaults(func=cmd_hub_stage)
 
     sg = sub.add_parser("signs", help="delivery signs from the chain: payers and repeat payers of each x402 seller")
     sg.add_argument("site")

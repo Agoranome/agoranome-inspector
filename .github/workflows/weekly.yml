@@ -38,6 +38,7 @@ jobs:
       cancel-in-progress: false
     env:
       HAS_MODEL_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+      HAS_HF_TOKEN: ${{ secrets.HF_TOKEN != '' }}
       INSPECTOR_SPEND_LEDGER: spend/spend.jsonl
       INSPECTOR_MODEL: ${{ vars.INSPECTOR_MODEL }}
     steps:
@@ -61,6 +62,19 @@ jobs:
         if: always() && env.HAS_MODEL_KEY == 'true'
         continue-on-error: true
         run: bash scripts/spend.sh pull
+      - name: Mirror the sheets to the Hugging Face dataset (only with the HF_TOKEN secret)
+        # A copy where data loaders look (hub.py); the signed original stays the site. The dataset is the
+        # HF_DATASET repository variable, Agoranome/open-sheet by default.
+        if: success() && env.HAS_HF_TOKEN == 'true' && hashFiles('site/book.jsonl') != ''
+        continue-on-error: true
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_DATASET: ${{ vars.HF_DATASET }}
+        run: |
+          agoranome-inspector hub-stage site --out "$RUNNER_TEMP/hub"
+          pip install "huggingface_hub>=0.25,<1"
+          huggingface-cli upload "${HF_DATASET:-Agoranome/open-sheet}" "$RUNNER_TEMP/hub" . --repo-type dataset \
+            --commit-message "Sheets $(date -u +%Y-%m-%d)"
       - name: Weekly note (a model, after publishing)
         if: success() && env.HAS_MODEL_KEY == 'true' && hashFiles('site/book.jsonl') != ''
         continue-on-error: true
