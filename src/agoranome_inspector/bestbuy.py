@@ -26,7 +26,8 @@ published words, or under cat-1, the lab's first keyword rules, for sheets that 
 rule of each market whose pick table names one. Within a category the
 order is pick-1's without a job to match: honest on price first, then a promise to settle only on delivery, then the
 lower price, then the address. Signs and reports are shown beside each row and never move it: a rule that ranks by
-them will be a new rule with its own name. The page shows the first TOP of each category; the file holds every row.
+them will be a new rule with its own name. The page shows the first TOP of each category; the file holds every row,
+and the page's charts (bestbuy_charts.py) are counted from all of them.
 No seller's words are shown, only its address, host and figures.
 """
 
@@ -124,17 +125,21 @@ def summary(found: Dict[str, Any]) -> Dict[str, Any]:
 HONEST = {0: "asked what it lists", 1: "not judged", 2: "asked more, or another pay-to"}
 
 
-def page(found: Dict[str, Any], file: str) -> str:
-    """best-buy/index.html: the first TOP rows of each category."""
+def page(found: Dict[str, Any], file: str, newest_signs: Optional[Dict[str, Any]] = None) -> str:
+    """best-buy/index.html: charts over every kind (bestbuy_charts.py), then each kind's tiles, charts and its first
+    TOP rows. `newest_signs` is the book's newest signs entry's body, named when the chain was not read for the
+    week's sheet. The page only shows the file: nothing on it is signed, and it never changes the file."""
     import html
 
+    from agoranome_inspector import bestbuy_charts as charts
+    from agoranome_inspector import theme
+    from agoranome_inspector.charts import SCRIPT
+
     e = html.escape
-    # Signs read for one of these sheets, or none at all: then every count would read 0, which says the chain was
-    # read and found no buyer (on 30 Nov 2026 all 20 lists said "0 with repeat payers" because the RPC gave no
-    # answer). Say which sheet the signs are for, or that none were read.
-    signed = (found.get("sources") or {}).get("signs")
-    parts = []
+    kinds = {k["key"]: k for k in charts.figures(found)}
+    groups: Dict[bool, List[str]] = {True: [], False: []}
     for c in found["categories"]:
+        k = kinds[c.get("category") or "other"]
         rows = "".join(
             f"<tr><td><code>{e(r['resource'])}</code></td><td>{e(r['market'])}</td><td>${e(r['price_usd'])}</td>"
             f"<td>{e(HONEST[r['honest']])}</td><td>{'yes' if r['fair_offer'] else ''}</td>"
@@ -142,28 +147,37 @@ def page(found: Dict[str, Any], file: str) -> str:
             f"<td>{(r.get('signs') or {}).get('repeat_payers', '')}</td>"
             f"<td>{e(', '.join(f'{n} {o.replace(chr(95), chr(32))}' for o, n in (r.get('reports') or {}).items()))}"
             f"</td></tr>" for r in c["rows"][:TOP])
-        on_chain = (f"{c['with_repeat_payers']:,} with repeat payers on the chain" if signed else
-                    "delivery signs not read from the chain for this sheet")
-        parts.append(f"<h2>{e(c['label'])}</h2><p>{c['listings']:,} endpoints in the running, {on_chain}.</p>"
-                     f"<table><tr><th>Endpoint</th><th>Market</th><th>Price</th><th>Price honesty</th>"
-                     f"<th>Settles only on delivery</th><th>Real payers (30 days)</th><th>Repeat payers</th>"
-                     f"<th>Buyers' reports</th></tr>{rows}</table>")
-    from agoranome_inspector import theme
-
-    signs_note = (f"The signs are those read for sheet <code>{e(str(signed.get('sheet')))}</code>." if signed else
-                  "No delivery signs were read from the chain for these sheets, so the payer columns are empty; "
-                  "an empty column is not a count of zero.")
-    filed = found.get("filed_by") or {}
-    filed_note = ("Kinds of job as the sheets filed them: " + ", ".join(
-        f"{e(m)} by <code>{e(r)}</code>" for m, r in filed.items()) + ". ") if filed else ""
+        shown = (f"<p class=\"table-head\">The first {min(TOP, len(c['rows'])):,} of {len(c['rows']):,}, in the "
+                 f"rule's order</p>")
+        groups[k["lab"]].append(
+            f"<h3 id=\"{e(k['anchor'])}\">{e(k['label'])}</h3><p>{e(charts.sentence(k))}</p>{charts.panel(k)}"
+            f"{shown}<table><tr><th>Endpoint</th><th>Market</th><th>Price</th><th>Price honesty</th>"
+            f"<th>Settles only on delivery</th><th>Real payers (30 days)</th><th>Repeat payers</th>"
+            f"<th>Buyers' reports</th></tr>{rows}</table>")
+    parts = ""
+    filed = (found.get("filed_by") or {}).get("x402")
+    if groups[True] and filed:
+        parts += (f"<h2>Kinds of job by the rule <code>{e(filed)}</code></h2>\n<p>x402 listings are filed into kinds "
+                  f"of job by <code>{e(filed)}</code> from each listing's published words, the same rule as the "
+                  "sheet's.</p>\n" + "\n".join(groups[True]) + "\n")
+    elif groups[True]:
+        parts += ("<h2>Kinds of job by the lab's keyword rules</h2>\n<p>x402 listings are sorted into kinds of job by "
+                  "the lab's keyword rules, the same as the sheet's.</p>\n" + "\n".join(groups[True]) + "\n")
+    if groups[False]:
+        parts += ("<h2>Kinds of job as MPP's catalog names them</h2>\n<p>MPP's catalog names each service's kind "
+                  "itself, so these keep its names.</p>\n" + "\n".join(groups[False]) + "\n")
+    drawn = charts.overview(list(kinds.values()), found)
+    signed = (found.get("sources") or {}).get("signs")
+    signs_note = (f"The signs are those read for sheet <code>{e(str(signed.get('sheet')))}</code>. "
+                  if isinstance(signed, dict) and signed.get("sheet") else "")
     body = f"""<p class="eyebrow">Agoranome inspector</p>
 <h1>Best buys, by kind of job</h1>
 <p class="lead">For each kind of job, the paid endpoints in the running this week, in the order of the published rule
 <code>{e(RULE)}</code>: honest on price first, then those that promise to settle only on delivery, then the lower price.
 </p>
 <p>Beside each, its delivery signs: real and repeat payers read from the Base chain over 30 days (x402 sellers),
-and what paying buyers reported. Signs are shown, never ranked, and no seller can pay for a place. {signs_note}
-{filed_note}Every row is built from the signed open book: <a href="../{e(file)}">the full list</a>,
-<a href="../index.html">the sheet</a>.</p>
-{''.join(parts)}"""
+and what paying buyers reported. Signs are shown, never ranked, and no seller can pay for a place. {signs_note}Every
+row is built from the signed open book: <a href="../{e(file)}">the full list</a>, <a href="../index.html">the sheet</a>.
+</p>
+{charts.notice(found, newest_signs)}{drawn}{parts}{SCRIPT if drawn or parts else ""}"""
     return theme.page("Agoranome: best buys by kind of job", body, depth=1, wide=True, current="best-buy")

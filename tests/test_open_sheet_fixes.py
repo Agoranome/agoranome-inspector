@@ -91,15 +91,14 @@ def test_signs_are_named_by_their_sheet_and_a_sheet_without_them_says_so(tmp_pat
     assert "None were read for the newest sheet, 2026-11-30" in page
     assert "In the signs read for sheet 2026-11-23" in page
     best = (site / "best-buy" / "index.html").read_text()
-    assert "delivery signs not read from the chain for this sheet" in best
-    assert "0 with repeat payers" not in best and "not a count of zero" in best
+    assert "not read, not zero" in best and "0 with repeat payers" not in best
 
 
 def test_a_best_buy_page_with_signs_names_their_sheet():
     found = {"sources": {"signs": {"seq": 4, "sheet": "2026-11-23"}},
              "categories": [{"label": "Web search", "listings": 2, "with_repeat_payers": 1, "rows": []}]}
     page = bestbuy.page(found, "best-buy/x.json")
-    assert "1 with repeat payers on the chain" in page and "read for sheet <code>2026-11-23</code>" in page
+    assert "read for sheet <code>2026-11-23</code>" in page and 'class="notice"' not in page
 
 
 def test_the_gates_money_line_follows_the_newest_closed_month(monkeypatch):

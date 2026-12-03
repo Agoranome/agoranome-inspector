@@ -67,8 +67,9 @@ MAX_CHUNK = BLOCKS_PER_DAY
 GROW_AFTER = 8            # answers in a row at one range before the range is doubled again
 FINALITY = 10             # blocks left off the head
 RECHECK = 3
-TRIES = 4                 # tries of one call on one RPC before the next RPC
-RETRY_PAUSE = 5.0         # seconds before the second try, doubling after
+TRIES = 5                 # tries of one call on one RPC, when it fails in passing, before the next RPC
+BACKOFF = 2.0             # seconds before the second try, doubling after (at most 60)
+PASSING = {408, 425, 429, 500, 502, 503, 504}
 
 METHOD = [
     "Every USDC Transfer on Base into a host's pay-to addresses in the window counts; the addresses are those its "
@@ -132,22 +133,36 @@ def busiest_first(pay_to: Dict[str, Any], rank: Optional[Dict[str, float]] = Non
     return sorted(pay_to, key=lambda h: (-rank.get(h, 0), -rows_of.get(h, 0), h))
 
 
+def passing(error: BaseException) -> bool:
+    """Whether an RPC's failure is the kind that passes: too many calls, a gateway or server error, a timeout, a
+    dropped connection, or no JSON-RPC answer at all (an HTML error page). A refusal (400, 401, 403, 404) is not, nor
+    is an answer the RPC gave (those are ValueErrors, and a range it refuses is read again in halves)."""
+    import http.client
+    import urllib.error
+
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code in PASSING
+    return isinstance(error, (OSError, http.client.HTTPException, TransportError))
+
+
 class ChainReader:
     """USDC Transfers into many addresses at once, over a Base RPC, in block chunks the RPC accepts.
 
-    `rpc` is one URL or several, in order of preference. A call that gets no JSON-RPC answer (a 502, a timeout, a
-    reset, an HTML error page) is tried again after a pause, `tries` times in all, then on the next RPC; the first
-    one that answers is kept for the calls after it. On 30 Nov 2026 a single 502 from the one RPC lost the week's
-    signs. An RPC that answers with a JSON-RPC error (a range it refuses, say) is not tried again here: the caller
-    decides, as before."""
+    `rpc` is one URL or several, in order of preference. On 30 Nov 2026 a single 502 from the one RPC lost the week's
+    signs (the best-buy page then had none). So a call that fails in passing (`passing`) is tried again, `tries` times
+    in all, `backoff` seconds apart and doubling, then on the next RPC; a refusal goes to the next RPC at once. The
+    first RPC that answers is kept for the calls after it. When none answers, the last failure is raised (a
+    TransportError when what came back was not JSON-RPC). A JSON-RPC error (a range it refuses, say) is the caller's."""
 
     def __init__(self, rpc: Union[str, Sequence[str]], post: Callable[[str, bytes], bytes], chunk: int = CHUNK,
-                 pause: float = 0.05, sleep: Callable[[float], None] = time.sleep, tries: int = TRIES):
+                 pause: float = 0.05, sleep: Callable[[float], None] = time.sleep, tries: int = TRIES,
+                 backoff: float = BACKOFF):
         rpcs = [rpc] if isinstance(rpc, str) else [r for r in rpc if r]
         if not rpcs:
             raise ValueError("no RPC to read the chain from")
         self.rpcs, self.rpc = rpcs, rpcs[0]
-        self.post, self.chunk, self.pause, self.sleep, self.tries = post, chunk, pause, sleep, max(1, tries)
+        self.post, self.chunk, self.pause, self.sleep = post, chunk, pause, sleep
+        self.tries, self.backoff = max(1, tries), backoff
         self.ceiling, self.streak, self.good = max(chunk, MAX_CHUNK), 0, 0
 
     def call(self, method: str, params: list) -> Any:
@@ -158,19 +173,28 @@ class ChainReader:
                 try:
                     raw = self.post(url, json.dumps({"jsonrpc": "2.0", "id": 1, "method": method,
                                                      "params": params}).encode())
-                    answer = json.loads(raw)
+                    try:
+                        answer = json.loads(raw)
+                    except ValueError as e:          # JSONDecodeError, UnicodeDecodeError: an HTML page, say
+                        raise TransportError("not a JSON-RPC answer") from e
                     if not isinstance(answer, dict):
                         raise TransportError("not a JSON-RPC answer")
-                except (OSError, TransportError, json.JSONDecodeError, UnicodeDecodeError) as e:
+                except Exception as e:              # noqa: BLE001 (only a failure in passing is tried again)
                     last = e
+                    if not passing(e):
+                        break                       # a refusal: the next RPC, without waiting
                     if attempt + 1 < self.tries:
-                        self.sleep(min(RETRY_PAUSE * 2 ** attempt, 60.0))
+                        self.sleep(min(self.backoff * 2 ** attempt, 60.0))
                     continue
                 self.rpc = url
                 if answer.get("error"):
                     raise ValueError(str(answer["error"])[:200])
                 return answer.get("result")
+        if last is not None and not isinstance(last, TransportError):
+            raise last
         raise TransportError(f"no RPC answered {method} ({type(last).__name__ if last else 'nothing tried'})")
+
+    _call = call
 
     def head(self) -> int:
         return int(self.call("eth_blockNumber", []), 16)

@@ -12,7 +12,6 @@ def no_politeness_pauses(monkeypatch):
 
     monkeypatch.setattr(measure, "Settings", functools.partial(
         measure.Settings, host_pause=0, retry_pause=0, confirm_pause=0))
-    defaults = list(signs.ChainReader.__init__.__defaults__)     # chunk, pause, sleep, tries
+    defaults = list(signs.ChainReader.__init__.__defaults__)    # chunk, pause, sleep, tries, backoff
     defaults[1] = 0
     monkeypatch.setattr(signs.ChainReader.__init__, "__defaults__", tuple(defaults))
-    monkeypatch.setattr(signs, "RETRY_PAUSE", 0.0)

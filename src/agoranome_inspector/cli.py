@@ -653,7 +653,9 @@ def cmd_bestbuy(args) -> int:
     _write(site / file, data)
     entry = book.append(_key(args), "bestbuy", {"rule": found["rule"], "file": file, "sha256": digest,
                                                 "sources": found["sources"], "summary": bestbuy.summary(found)})
-    (site / "best-buy" / "index.html").write_text(bestbuy.page(found, file), encoding="utf-8")
+    newest_signs = entries_of("signs", entries)
+    (site / "best-buy" / "index.html").write_text(
+        bestbuy.page(found, file, newest_signs[-1]["body"] if newest_signs else None), encoding="utf-8")
     write_index(site, book)
     write_head(site, book)
     print(json.dumps({"seq": entry["seq"], **bestbuy.summary(found)}))
@@ -725,13 +727,17 @@ def cmd_pages(args) -> int:
     book = Book(str(site / BOOK))
     write_index(site, book)
     out = {"index": (site / "index.html").exists(), "best_buy": False}
-    last = entries_of("bestbuy", book.entries())
+    entries = book.entries()
+    last = entries_of("bestbuy", entries)
     if last:
         body = last[-1]["body"]
         data = (site / body["file"]).read_bytes()
         if sha256_hex(data) != body["sha256"]:
             raise RuntimeError(f"{body['file']} does not match the book")
-        (site / "best-buy" / "index.html").write_text(bestbuy.page(json.loads(data), body["file"]), encoding="utf-8")
+        # The newest signs before this best-buy entry: the page names them when the week's chain read is missing.
+        signs = [e for e in entries_of("signs", entries) if e["seq"] < last[-1]["seq"]]
+        (site / "best-buy" / "index.html").write_text(
+            bestbuy.page(json.loads(data), body["file"], signs[-1]["body"] if signs else None), encoding="utf-8")
         out["best_buy"] = True
     print(json.dumps(out))
     return 0
