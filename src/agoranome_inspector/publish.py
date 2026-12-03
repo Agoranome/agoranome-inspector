@@ -327,11 +327,27 @@ address other than the listed one; {price.get('varies', 0) + pay_to.get('varies'
 asks and are not held against anyone. A difference from the listing can mean the listing is out of date.
 {s.get('fair_offer', 0):,} carried a Fair Offer block.</p>
 """
+    asked_line = ""
+    not_asked = s.get("answer", {}).get("not_asked", 0)
+    if not_asked:
+        asked = s.get("rows", 0) - not_asked
+        rotation = ((body.get("probe") or {}).get("rotation") or {}).get("hosts") or {}
+        turn = (f" A host with more than {body['probe']['per_host']:,} listings is asked a different "
+                f"{body['probe']['per_host']:,} of them each week, so every listing is asked in turn "
+                f"({len(rotation):,} such {'host' if len(rotation) == 1 else 'hosts'} this run)."
+                if rotation else "")
+        asked_line = (f"<p>Of the {asked:,} listings asked in this run, {payable:,} "
+                      f"({_share(payable, asked)}) gave an offer an agent can pay; {not_asked:,} were not reached."
+                      f"{turn}</p>\n")
     return f"""<h2>{e(name)}: sheet {e(body['id'])}</h2>
 <p>{e(who)}, asked without paying (twice when an answer differs from the listing) and judged by the published rule
 <code>{e(body['rule'])}</code>. {s.get("rows", 0):,} listings from {s.get("hosts", 0):,} sellers. What they answered:</p>
 {note}<ul>{answers}</ul>
-{detail}{changes}"""
+{asked_line}{detail}{changes}"""
+
+
+def _share(part: int, whole: int) -> str:
+    return f"{100 * part / whole:.1f}%" if whole else "0%"
 
 
 def write_pledge(site: Path, book: Book) -> Optional[Dict[str, Any]]:

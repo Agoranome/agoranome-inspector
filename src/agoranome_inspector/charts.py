@@ -248,7 +248,13 @@ def answers_chart(newest: Dict[str, Dict[str, Any]]) -> str:
         name = MARKET_NAMES.get(market, market)
         rings.append(_ring(name, parts, whole))
         table += [[name, label, f"{n:,}", _pct(n, whole)] for _, label, n in parts if n]
-        said.append(f"{name}: {_pct(parts[0][2], whole, 0)}" + ("" if said else " gave an offer an agent can pay"))
+        # A market some of whose listings were not asked this run (MPP's crowded hosts, asked in turn) also gets the
+        # share of those asked: on 30 Nov 2026 MPP read 41% of listings but 62.5% of those asked.
+        not_asked = int((body["summary"].get("answer") or {}).get("not_asked", 0))
+        of_asked = (f" ({_pct(parts[0][2], whole - not_asked, 0)} of those asked)"
+                    if not_asked and whole - not_asked >= MIN_GROUP else "")
+        said.append(f"{name}: {_pct(parts[0][2], whole, 0)}{of_asked}"
+                    + ("" if said else " gave an offer an agent can pay"))
     if not rings:
         return ""
     return _figure("What the endpoints answered", "; ".join(said) + ".", f'<div class="rings">{"".join(rings)}</div>',

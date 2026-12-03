@@ -30,7 +30,7 @@ import io
 import json
 import re
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, Iterable, List, Optional
@@ -447,7 +447,9 @@ def run(run_id: Optional[str] = None, *, reader: Optional[CatalogReader] = None,
         fetcher: Optional[SafeFetcher] = None, specs: Optional[SpecReader] = None, settings=None,
         clock: Callable[[], str] = _now) -> Dict[str, Any]:
     """Read the catalog and ask every paid endpoint. The result is the run file."""
-    from agoranome_inspector.measure import Settings, ask_all
+    from dataclasses import replace
+
+    from agoranome_inspector.measure import Settings, ask_all, window
 
     settings = settings or Settings()
     reader = reader or CatalogReader()
@@ -455,6 +457,13 @@ def run(run_id: Optional[str] = None, *, reader: Optional[CatalogReader] = None,
     read_at = clock()
     catalog = reader.read()
     started = clock()
+    if settings.rotate is None:      # the run's turn: weeks since day 1, so a weekly run moves one window a week
+        settings = replace(settings, rotate=date.fromisoformat(started[:10]).toordinal() // 7)
+    counts: Dict[str, int] = {}
+    for x in catalog["listings"]:
+        counts[x["host"]] = counts.get(x["host"], 0) + 1
+    rotated = {h: {"listings": n, "from": window(n, settings.per_host, settings.rotate)}
+               for h, n in sorted(counts.items()) if window(n, settings.per_host, settings.rotate) is not None}
     examples = (specs or SpecReader()).examples(catalog["listings"])
     seen = ask_all(catalog["listings"], fetcher, settings, clock=clock,
                    asker=lambda x: probe(fetcher, x, example=examples.get(x["resource"]),
@@ -470,7 +479,10 @@ def run(run_id: Optional[str] = None, *, reader: Optional[CatalogReader] = None,
         "probe": {"started": started, "ended": ended, "user_agent": fetcher.user_agent,
                   "per_host": settings.per_host, "budget_seconds": int(settings.budget_seconds),
                   "asked": len(seen), "chosen": len(catalog["listings"]),
-                  "asked_with_seller_example": len(examples)},
+                  "asked_with_seller_example": len(examples),
+                  # A host with more listings than per_host is asked a window of them, in resource order, from
+                  # `from` (wrapping past the end); the window moves on by per_host each week.
+                  "rotation": {"turn": settings.rotate, "hosts": rotated}},
         "listings": catalog["listings"],
         "seen": seen,
     }

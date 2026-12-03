@@ -57,6 +57,27 @@ class Settings:
     retry_pause: float = 2.0
     confirm_pause: float = 5.0     # before asking again an endpoint whose offer differs from its listing
     min_payers: int = REAL_DEMAND_PAYERS
+    # None: a host's busiest `per_host` listings every run (x402, where the index states demand). A number: the run's
+    # turn, and a host with more listings than `per_host` is asked a window of them that moves on by `per_host` each
+    # turn (MPP, whose catalog states no demand: on 30 Nov 2026 the same first 100 of mpp.orthogonal.com's 580 were
+    # asked every week and 480 never were).
+    rotate: Optional[int] = None
+
+
+def window(listings: int, per_host: int, rotate: Optional[int]) -> Optional[int]:
+    """Where a host's window of `per_host` listings starts this turn, or None when every listing fits (or the run
+    does not rotate). The window wraps past the end, so every listing is asked within ceil(listings / per_host)
+    turns."""
+    if rotate is None or per_host <= 0 or listings <= per_host:
+        return None
+    return (rotate * per_host) % listings
+
+
+def take(mine: List[Dict[str, Any]], per_host: int, rotate: Optional[int]) -> List[Dict[str, Any]]:
+    start = window(len(mine), per_host, rotate)
+    if start is None:
+        return mine[:max(per_host, 0)]
+    return (mine + mine)[start:start + per_host]
 
 
 Asker = Callable[[Dict[str, Any]], Dict[str, Any]]
@@ -86,7 +107,7 @@ def ask_all(listings: List[Dict[str, Any]], fetcher: SafeFetcher, settings: Sett
 
     def one_host(host: str) -> None:
         mine = sorted(by_host[host], key=lambda x: (-x.get("payers_30d", 0), -x.get("calls_30d", 0), x["resource"]))
-        for i, listing in enumerate(mine[: settings.per_host]):
+        for i, listing in enumerate(take(mine, settings.per_host, settings.rotate)):
             if monotonic() >= deadline:
                 return
             if i:
