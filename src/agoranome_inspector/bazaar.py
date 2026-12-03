@@ -86,7 +86,7 @@ def normalize(item: Dict[str, Any]) -> Dict[str, Any]:
         "payers_30d": _int(quality.get("l30DaysUniquePayers")),
         "calls_30d": _int(quality.get("l30DaysTotalCalls")),
         # The kind of job under cat-2 (categories.py), from the same words the pick table publishes, so anyone can
-        # file the row again. cat-1, `categorize` below, filed the sheets before 7 Dec 2026.
+        # file the row again. cat-1, `categorize` below, filed the sheets that name no rule.
         "category": categories.categorize(words),
         "words": words,     # for the fair pick (pick.py): sorted words, no sentences
     }

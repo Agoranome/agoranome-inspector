@@ -22,7 +22,7 @@ Built only from what the book already signed, so anyone can build it again:
   every buyers' report in the book        outcomes reported by wallets that paid, each tied to its payment
 
 A kind of job is the listing's category as its sheet filed it: under cat-2 (categories.py) from the listing's
-published words, or under cat-1, the lab's first keyword rules, for sheets before 7 Dec 2026; `filed_by` names the
+published words, or under cat-1, the lab's first keyword rules, for sheets that name no rule; `filed_by` names the
 rule of each market whose pick table names one. Within a category the
 order is pick-1's without a job to match: honest on price first, then a promise to settle only on delivery, then the
 lower price, then the address. Signs and reports are shown beside each row and never move it: a rule that ranks by

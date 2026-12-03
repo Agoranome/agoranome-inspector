@@ -393,7 +393,7 @@ pairs of words that count together; the highest score wins if it reaches 3, else
 listing says (x402, usdc, pay, agent) count for none. The kinds and their keys are the Lab's, so its paid answers that
 take a kind keep their names.
 
-The sheets before 7 Dec 2026 were filed by `cat-1`, the first of eleven keyword patterns that matched anywhere in the
+Sheets that name no rule were filed by `cat-1`, the first of eleven keyword patterns that matched anywhere in the
 text: one word settled it (a Bitrefill invoice-status endpoint and a business-days clock sat under "PDF and OCR"). On
 300 rows of the sheet of 30 Nov 2026 whose kinds were set by reading them (`tests/data/cat2_hand_checked.json`, with
 the meaning of each kind), `cat-2` agrees with the hand on 83 of the 100 rows held out from its tuning and `cat-1` on
