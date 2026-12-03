@@ -33,6 +33,7 @@ Nothing published holds a secret or the index's demand counts (unless the sheet 
 
 import html
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -350,6 +351,45 @@ def _share(part: int, whole: int) -> str:
     return f"{100 * part / whole:.1f}%" if whole else "0%"
 
 
+def _dated(path: Path) -> str:
+    found = re.search(r"\d{4}-\d{2}-\d{2}", path.name)
+    return found.group(0) if found else ""
+
+
+def _beside_section(site: Path) -> str:
+    """Links to what is published beside the book, never in it: the week's note, the buyer test of Agoranome's own
+    listings and the verdict studies. Each was on the site and linked from nowhere until 3 Dec 2026."""
+    e = html.escape
+    links = []
+    notes = sorted(site.glob("notes/*.md"), key=lambda p: (_dated(p), p.name))
+    if notes:
+        links.append(f"<a href=\"notes/{e(notes[-1].name)}\">the note on the week of {e(_dated(notes[-1]))}</a>, "
+                     f"written by a model from the signed counts, every number in it checked by code against them")
+    tests = sorted(site.glob("buyer-test/*.json"), key=lambda p: (_dated(p), p.name))
+    if tests:
+        links.append(f"<a href=\"buyer-test/{e(tests[-1].name)}\">the buyer test of {e(_dated(tests[-1]))}</a>, a "
+                     f"buying model's read of Agoranome's own listings, with the fair pick run on its jobs")
+    studies = sorted(site.glob("studies/*.json"), key=lambda p: (_dated(p), p.name))
+    if studies:
+        named = ", ".join(f"<a href=\"studies/{e(p.name)}\">{e(_dated(p) or p.stem)}</a>" for p in studies)
+        links.append(f"the verdict {'study' if len(studies) == 1 else 'studies'} ({named}): whether a verdict on "
+                     f"the sheet moves a buying model")
+    if not links:
+        return ""
+    return (f"<h2>Beside the book</h2><p>Published here but never signed into the book, and never part of a "
+            f"verdict: {'; '.join(links)}.</p>\n")
+
+
+def _own_books_section(inner: str) -> str:
+    """The pledge, the accounts and the gates under one heading, after the market: Agoranome's own figures, kept in
+    the same book so anyone can check them, and no part of any seller's row."""
+    if not inner:
+        return ""
+    return ("<h2>Agoranome's own books</h2><p>What Agoranome itself earned, owes its pledge and stands at against "
+            "its plan, kept in the same signed book as the sheets so anyone can check them. None of it is part of "
+            "any seller's row.</p>\n" + inner.replace("<h2>", "<h3>").replace("</h2>", "</h3>"))
+
+
 def write_pledge(site: Path, book: Book) -> Optional[Dict[str, Any]]:
     """pledge.json: the newest pledge entry's figures, with where it sits in the book."""
     pledges = entries_of("pledge", book.entries())
@@ -653,8 +693,8 @@ def write_index(site: Path, book: Book) -> None:
                      f"beside the rows, never a verdict: <a href=\"{e(link_entries[-1]['body']['file'])}\">the "
                      f"links and their evidence</a>.</p>\n")
     sections += (_pick_section(entries) + _bestbuy_section(entries) + _trigger_section(entries)
-                 + _shelf_section(entries) + _disputes_section(entries) + _pledge_section(entries)
-                 + _accounts_section(entries) + _gates_section(entries))
+                 + _shelf_section(entries) + _disputes_section(entries) + _beside_section(site))
+    own = _own_books_section(_pledge_section(entries) + _accounts_section(entries) + _gates_section(entries))
     rows = "".join(
         f"<tr><td>{e(sheet_lib.market_of(x['body']))}</td><td>{e(x['body']['id'])}</td><td>{x['body']['rows']:,}</td>"
         f"<td><a href=\"{e(x['body']['file'])}\">JSON</a> · <a href=\"{e(x['body']['csv']['file'])}\">CSV</a>"
@@ -667,7 +707,7 @@ def write_index(site: Path, book: Book) -> None:
 rule. Free, under {e(LICENCE)}. Every figure here is signed in the open book.</p>
 {glance}{sections}<h2>Every sheet</h2>
 <table><tr><th>Market</th><th>Sheet</th><th>Rows</th><th>Files</th><th>Merkle root</th></tr>{rows}</table>
-<h2>The open book</h2>
+{own}<h2>The open book</h2>
 <p>Every figure above is an entry in <a href="book.jsonl">the book</a> ({len(entries):,} entries), signed with the key
 <code>{e(entries[0]['body']['key']['kid'])}</code>. The newest entry is
 <code>{e(str(entries[-1]['seq']))}:{e(entries[-1]['hash'])}</code>.</p>"""

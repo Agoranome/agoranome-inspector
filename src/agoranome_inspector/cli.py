@@ -700,7 +700,20 @@ def cmd_weekly_note(args) -> int:
 
     path = weekly_note(args.site)
     print(f"weekly note: {path}" if path else "weekly note: none this week")
+    if path:
+        _rewrite_index(args.site)       # the page links the newest note
     return 0
+
+
+def _rewrite_index(site_dir: str) -> None:
+    """The page again, from the book as it stands: for files published beside the book (notes, buyer tests,
+    studies) that the page links. The book is not touched."""
+    from agoranome_inspector.book import Book
+    from agoranome_inspector.publish import BOOK, write_index
+
+    site = Path(site_dir)
+    if (site / BOOK).exists():
+        write_index(site, Book(str(site / BOOK)))
 
 
 def cmd_buyer_test(args) -> int:
@@ -723,6 +736,7 @@ def cmd_buyer_test(args) -> int:
         print("buyer test: none this week")
         return 0
     print(f"buyer test: {path} " + json.dumps(json.loads(path.read_text())["counts"], sort_keys=True))
+    _rewrite_index(args.site)
     return 0
 
 

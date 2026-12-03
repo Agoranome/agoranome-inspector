@@ -134,3 +134,21 @@ def test_a_failed_model_call_is_a_warning_in_a_github_run(monkeypatch, capsys, t
     monkeypatch.delenv("GITHUB_ACTIONS")
     assert models.ask("weekly-note", "s", "u", max_tokens=10, client=Broken(), ledger=ledger) is None
     assert "::warning" not in capsys.readouterr().out
+
+
+def test_files_beside_the_book_are_linked_and_own_books_come_after_the_market(tmp_path, monkeypatch, capsys):
+    from agoranome_inspector import publish
+
+    site, _ = _site_with_two_sheets_and_signs_for_the_first(tmp_path, monkeypatch, capsys)
+    (site / "notes").mkdir()
+    (site / "notes" / "mpp-2026-11-23.md").write_text("# The week\n")
+    (site / "notes" / "x402-2026-11-30.md").write_text("# The week\n")
+    (site / "studies").mkdir()
+    (site / "studies" / "verdict-influence-2026-11-11.json").write_text("{}")
+    assert main(["pages", str(site)]) == 0
+    page = (site / "index.html").read_text()
+    assert '<a href="notes/x402-2026-11-30.md">the note on the week of 2026-11-30</a>' in page
+    assert 'href="studies/verdict-influence-2026-11-11.json"' in page and "buyer-test/" not in page
+    assert publish._own_books_section("") == ""
+    inner = publish._own_books_section("<h2>The 15% pledge</h2><p>x</p>")
+    assert inner.startswith("<h2>Agoranome's own books</h2>") and "<h3>The 15% pledge</h3>" in inner
