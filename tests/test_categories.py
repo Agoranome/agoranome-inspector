@@ -11,7 +11,7 @@ from test_pick import published_site
 SET = json.loads((Path(__file__).parent / "data" / "cat2_hand_checked.json").read_text())
 # The digest of the rule's tables. The Lab's copy (AEAx src/revenue/insights/kinds.py, tests/test_kinds_cat2.py) holds
 # the same: change both and both digests together, or the Lab and the inspector file a listing differently.
-DIGEST = "25e479ceac0e3c3f8ec28d435509bd91c0180ba493d5940c0965a1402efe7f23"
+DIGEST = "9c69de9b3798439dcf9690c98a5a2cc8b2bb323d1ccd3804020d64cbedaa75f9"
 
 
 def test_the_rule_is_the_one_the_lab_copied():
@@ -35,9 +35,10 @@ def test_cat2_agrees_with_the_hand_far_more_often_than_cat1():
     assert {r["kind"] for r in rows} <= set(categories.KEYS)
     cat2 = lambda r: categories.categorize(r["words"])   # noqa: E731
     cat1 = lambda r: r["cat1"]                            # noqa: E731
-    # Measured on 3 Dec 2026: held out, cat-2 83 of 100 and cat-1 50; tuned on, cat-2 162 of 200 and cat-1 99.
-    assert agree(held, cat2) >= 80 and agree(held, cat1) == 50
-    assert agree(tuned, cat2) >= 155 and agree(tuned, cat1) == 99
+    # Measured on 3 Dec 2026: held out, cat-2 81 of 100 and cat-1 50; tuned on, cat-2 155 of 200 and cat-1 99. (83 and
+    # 162 while a repeated word still added weight, which a seller could game.)
+    assert agree(held, cat2) == 81 and agree(held, cat1) == 50
+    assert agree(tuned, cat2) == 155 and agree(tuned, cat1) == 99
 
 
 def test_the_misfiles_that_started_it_are_filed_where_a_buyer_would_look():
@@ -78,3 +79,13 @@ def test_a_pick_row_filed_otherwise_than_its_words_fails_the_verifier(tmp_path, 
     row["category"] = "news" if row["category"] != "news" else "media"
     again = pick_lib.table(sheet, words)
     assert "not filed as cat-2" in pick_lib.check_table(again, sheet)[0]
+
+
+def test_repeating_a_word_does_not_move_a_listing():
+    """A seller can't move its listing to another kind by saying a word again and again (the pick table keeps a
+    word up to three times): a word counts once."""
+    from agoranome_inspector import pick
+
+    for word in ("image", "LLM", "PDF", "GPT"):
+        found = pick.words(["Web search", f"Web search API with {word} {word} {word} {word}"])
+        assert found.count(word.lower()) == 3 and categories.categorize(found) == "web_search", word

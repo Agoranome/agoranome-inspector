@@ -23,9 +23,9 @@ their texts say "invoice", and 19% of x402 rows were "Other". On a hand-checked 
 address that the pick table already publishes (pick.x402_words, at most 64 words, each at most three times). So
 anyone can file a pick row again from the row alone, and the verifier does. No model reads a seller's words.
 
-For each kind of job, every distinct telling word found adds its weight (strong 3, weak 1), and a little more when
-the listing repeats it (its name, tags and description all say it); a pair of words found together adds a pair's
-weight. The kind with the highest score wins if it reaches MIN_SCORE, else the listing is "other". A tie goes to the
+For each kind of job, every distinct telling word found adds its weight (strong 3, weak 1) once, however often the
+listing says it, so a seller can't move its listing by repeating a word; a pair of words found together adds a
+pair's weight. The kind with the highest score wins if it reaches MIN_SCORE, else the listing is "other". A tie goes to the
 kind listed first. Words that every paid listing says (x402, usdc, pay, agent, api) are telling for none.
 
 The kinds and their keys are the Lab's (src/revenue/insights/analysis.py), so the Lab's paid answers that take a
@@ -38,7 +38,8 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 RULE = "cat-2"
 OLD_RULE = "cat-1"
 STRONG, WEAK, PAIR = 3.0, 1.0, 3.0
-REPEAT = 0.5          # each repeat of a word, up to two
+REPEAT = 0.0          # a repeated word adds nothing (it was 0.5 in the first draft, which a seller could game by
+                      # saying "image image image"; the Lab's guard test caught it, 3 Dec 2026)
 MIN_SCORE = 3.0
 
 # (key, label, strong words, weak words, pairs). A word ending in "*" is a prefix of stemmed words.
