@@ -45,9 +45,9 @@ import json
 import time
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple, Union
 
-from agoranome_inspector.pledge import BASE_USDC, TRANSFER_TOPIC, _rpc
+from agoranome_inspector.pledge import BASE_USDC, TRANSFER_TOPIC
 
 RULE = "signs-1"
 KIND = "agoranome.signs"
@@ -65,6 +65,8 @@ CHUNK = 10_000
 MIN_CHUNK = 500
 FINALITY = 10             # blocks left off the head
 RECHECK = 3
+TRIES = 4                 # tries of one call on one RPC before the next RPC
+RETRY_PAUSE = 5.0         # seconds before the second try, doubling after
 
 METHOD = [
     "Every USDC Transfer on Base into a host's pay-to addresses in the window counts; the addresses are those its "
@@ -119,23 +121,55 @@ def targets(sheet: Dict[str, Any], rank: Optional[Dict[str, float]] = None,
 
 
 class ChainReader:
-    """USDC Transfers into many addresses at once, over a Base RPC, in block chunks the RPC accepts."""
+    """USDC Transfers into many addresses at once, over a Base RPC, in block chunks the RPC accepts.
 
-    def __init__(self, rpc: str, post: Callable[[str, bytes], bytes], chunk: int = CHUNK,
-                 pause: float = 0.05, sleep: Callable[[float], None] = time.sleep):
-        self.rpc, self.post, self.chunk, self.pause, self.sleep = rpc, post, chunk, pause, sleep
+    `rpc` is one URL or several, in order of preference. A call that gets no JSON-RPC answer (a 502, a timeout, a
+    reset, an HTML error page) is tried again after a pause, `tries` times in all, then on the next RPC; the first
+    one that answers is kept for the calls after it. On 30 Nov 2026 a single 502 from the one RPC lost the week's
+    signs. An RPC that answers with a JSON-RPC error (a range it refuses, say) is not tried again here: the caller
+    decides, as before."""
+
+    def __init__(self, rpc: Union[str, Sequence[str]], post: Callable[[str, bytes], bytes], chunk: int = CHUNK,
+                 pause: float = 0.05, sleep: Callable[[float], None] = time.sleep, tries: int = TRIES):
+        rpcs = [rpc] if isinstance(rpc, str) else [r for r in rpc if r]
+        if not rpcs:
+            raise ValueError("no RPC to read the chain from")
+        self.rpcs, self.rpc = rpcs, rpcs[0]
+        self.post, self.chunk, self.pause, self.sleep, self.tries = post, chunk, pause, sleep, max(1, tries)
+
+    def call(self, method: str, params: list) -> Any:
+        start = self.rpcs.index(self.rpc)
+        last: Optional[BaseException] = None
+        for url in self.rpcs[start:] + self.rpcs[:start]:
+            for attempt in range(self.tries):
+                try:
+                    raw = self.post(url, json.dumps({"jsonrpc": "2.0", "id": 1, "method": method,
+                                                     "params": params}).encode())
+                    answer = json.loads(raw)
+                    if not isinstance(answer, dict):
+                        raise TransportError("not a JSON-RPC answer")
+                except (OSError, TransportError, json.JSONDecodeError, UnicodeDecodeError) as e:
+                    last = e
+                    if attempt + 1 < self.tries:
+                        self.sleep(min(RETRY_PAUSE * 2 ** attempt, 60.0))
+                    continue
+                self.rpc = url
+                if answer.get("error"):
+                    raise ValueError(str(answer["error"])[:200])
+                return answer.get("result")
+        raise TransportError(f"no RPC answered {method} ({type(last).__name__ if last else 'nothing tried'})")
 
     def head(self) -> int:
-        return int(_rpc(self.rpc, "eth_blockNumber", [], self.post), 16)
+        return int(self.call("eth_blockNumber", []), 16)
 
     def logs(self, addresses: List[str], start: int, end: int) -> List[Dict[str, Any]]:
         out, block = [], start
         while block <= end:
             stop = min(block + self.chunk - 1, end)
             try:
-                found = _rpc(self.rpc, "eth_getLogs", [{
+                found = self.call("eth_getLogs", [{
                     "address": BASE_USDC, "fromBlock": hex(block), "toBlock": hex(stop),
-                    "topics": [TRANSFER_TOPIC, None, [_topic(a) for a in addresses]]}], self.post)
+                    "topics": [TRANSFER_TOPIC, None, [_topic(a) for a in addresses]]}])
             except ValueError:
                 if self.chunk <= MIN_CHUNK:
                     raise
@@ -146,6 +180,10 @@ class ChainReader:
             if self.pause:
                 self.sleep(self.pause)
         return out
+
+
+class TransportError(Exception):
+    """No JSON-RPC answer from any RPC given, after every try."""
 
 
 def read(reader: ChainReader, addresses: List[str], start: int, end: int, *, deadline: Optional[float] = None,

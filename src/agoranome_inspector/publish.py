@@ -472,6 +472,11 @@ def _pledge_section(entries) -> str:
             f"<th>Transfers</th></tr>{rows}</table>\n")
 
 
+def _newest_x402_sheet_id(entries) -> Optional[str]:
+    found = [x for x in entries_of("sheet", entries) if sheet_lib.market_of(x["body"]) == "x402"]
+    return str(found[-1]["body"]["id"]) if found else None
+
+
 def _bestbuy_section(entries) -> str:
     found = entries_of("bestbuy", entries)
     if not found:
@@ -479,10 +484,18 @@ def _bestbuy_section(entries) -> str:
     s = found[-1]["body"]["summary"]
     signs = entries_of("signs", entries)
     signed = ""
+    # Name the sheet the signs were read for, never "this week": on 30 Nov 2026 the chain could not be read, and the
+    # page went on calling 23 Nov's signs this week's while every best-buy list said none had been read.
+    newest = _newest_x402_sheet_id(entries)
     if signs:
         t = signs[-1]["body"]["totals"]
-        signed = (f" Delivery signs from the chain this week: {t['counted']:,} x402 sellers counted, "
-                  f"{t['with_repeat_payers']:,} with buyers who came back (rule <code>signs-1</code>).")
+        for_sheet = str((signs[-1]["body"].get("sheet") or {}).get("id") or "")
+        signed = (f" Delivery signs from the chain, read for sheet {html.escape(for_sheet)}: {t['counted']:,} x402 "
+                  f"sellers counted, {t['with_repeat_payers']:,} with buyers who came back (rule "
+                  f"<code>signs-1</code>).")
+        if newest and for_sheet != newest:
+            signed += (f" None were read for the newest sheet, {html.escape(newest)}, so its best buys show no "
+                       f"signs.")
     return (f"<h2>Best buys</h2><p>One list per kind of job, {s['listings']:,} endpoints in {s['categories']} kinds, "
             f"with the real price and the delivery signs side by side.{signed} "
             f"<a href=\"best-buy/index.html\">The best-buy sheets</a>.</p>\n")
@@ -499,8 +512,10 @@ def _trigger_section(entries) -> str:
     standing = (f"<strong>met</strong>, first in the signs for sheet {e(str(first.get('sheet')))}" if first and b["met"]
                 else f"met in the signs for sheet {e(str(first.get('sheet')))}, under the bar this week" if first
                 else "<strong>not met</strong>")
-    floor = "" if b.get("complete") else " Not every seller could be read this week, so the count is a floor."
-    return (f"<h2>The market count</h2><p>{e(b['text'])} This week: <strong>{b['hosts']:,}</strong> of "
+    floor = "" if b.get("complete") else " Not every seller could be read, so the count is a floor."
+    signs_sheet = str((b.get("signs") or {}).get("sheet") or "")
+    when = f"In the signs read for sheet {e(signs_sheet)}" if signs_sheet else "In the newest signs"
+    return (f"<h2>The market count</h2><p>{e(b['text'])} {when}: <strong>{b['hosts']:,}</strong> of "
             f"{b['hosts_needed']:,} hosts ({b['sellers']:,} sellers), out of {b['counted']:,} counted. The bar is "
             f"{standing}.{floor} Rule <code>{e(b['rule'])}</code>, decided {e(b['decided'])}; anyone can count it "
             f"again from <a href=\"{e(b['signs']['file'])}\">the signs file</a>.</p>\n")
@@ -528,14 +543,19 @@ def _gates_section(entries) -> str:
     e = html.escape
     names = {"outside_use": "Outside use", "data_goods": "Data goods", "earned": "Earned money (the lab's receipts)",
              "ask_test": "Ask test"}
+    # The money line is completed from the accounts as they stand now, not as they stood when the lab's page last
+    # changed: a month closed by the accounts workflow shows the day it closes (on 3 Dec 2026 the page still named
+    # October, closed in the gates entry of 16 Nov, though November had closed on 2 Dec). Both come from signed
+    # entries, so anyone gets the same line from the book.
+    month = gates_lib.earned_month(entries) or s.get("earned_month")
+    money_now = gates_lib.money_status(s["gates"]["earned"]["status"], month) if month else s["money"]
     rows = "".join(f"<tr><td>{names[i]}</td><td>{e(g['status'])}</td><td>{e(g['by'] or '')}</td></tr>"
                    for i, g in s["gates"].items())
-    month = s.get("earned_month")
     money = (f" The newest closed month, {e(month['period'])}, earned {pledge_lib.usd(month['earned_atomic'])} from "
              f"every source counted as earned, against a bar of {pledge_lib.usd(month['bar_atomic'])}."
              if month else "")
-    return (f"<h2>Gates</h2><p>The plan's stop rules, read from the lab on {e(str(s.get('as_of') or ''))} and "
-            f"completed from the accounts. The money gate stands at <strong>{e(s['money'])}</strong>.{money} "
+    return (f"<h2>Gates</h2><p>The plan's stop rules as the lab's page of {e(str(s.get('as_of') or ''))} states "
+            f"them, completed from the accounts. The money gate stands at <strong>{e(money_now)}</strong>.{money} "
             f"A grant never passes it. <a href=\"{GATES}\">The reading</a>.</p>"
             f"<table><thead><tr><th>Gate</th><th>Status</th><th>By</th></tr></thead><tbody>{rows}</tbody></table>\n")
 

@@ -54,8 +54,10 @@ done
 if [ -f "$SITE/book.jsonl" ]; then
   # Delivery signs from the chain: payers and repeat payers of each x402 seller (signs.py), once the BASE_RPC secret
   # names a Base RPC that answers eth_getLogs. Counts only in this log.
+  # A second RPC (the BASE_RPC_2 secret), when set, is tried whenever the first gives no answer: on 30 Nov 2026 one
+  # 502 from the only RPC lost the week's signs.
   if [ -n "${BASE_RPC:-}" ]; then
-    if ! "$INSPECTOR" signs "$SITE" --rpc "$BASE_RPC" --private "$PRIVATE" ${SIGNS_ARGS:-}; then
+    if ! "$INSPECTOR" signs "$SITE" --rpc "$BASE_RPC" ${BASE_RPC_2:+--rpc "$BASE_RPC_2"} --private "$PRIVATE" ${SIGNS_ARGS:-}; then
       echo "::warning::The delivery signs were not read from the chain this week; see the log above."
     fi
   fi

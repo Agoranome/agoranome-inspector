@@ -276,5 +276,9 @@ def http_post(url: str, data: bytes, timeout: float = 30.0) -> bytes:
 
 
 def usd(atomic: Any) -> str:
+    """Dollars from USDC's atomic units: cents from a cent up, else every digit there is ($0.00045). Zero is $0.00,
+    not "$0." (the open sheet printed that in its pledge, accounts and gates until 3 Dec 2026)."""
     value = int(str(atomic))
-    return f"${value / 1_000_000:,.2f}" if value >= 10_000 else f"${value / 1_000_000:.6f}".rstrip("0")
+    if value == 0:
+        return "$0.00"
+    return f"${value / 1_000_000:,.2f}" if abs(value) >= 10_000 else f"${value / 1_000_000:.6f}".rstrip("0")

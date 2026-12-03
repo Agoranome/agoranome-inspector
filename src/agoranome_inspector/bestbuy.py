@@ -121,6 +121,10 @@ def page(found: Dict[str, Any], file: str) -> str:
     import html
 
     e = html.escape
+    # Signs read for one of these sheets, or none at all: then every count would read 0, which says the chain was
+    # read and found no buyer (on 30 Nov 2026 all 20 lists said "0 with repeat payers" because the RPC gave no
+    # answer). Say which sheet the signs are for, or that none were read.
+    signed = (found.get("sources") or {}).get("signs")
     parts = []
     for c in found["categories"]:
         rows = "".join(
@@ -130,20 +134,25 @@ def page(found: Dict[str, Any], file: str) -> str:
             f"<td>{(r.get('signs') or {}).get('repeat_payers', '')}</td>"
             f"<td>{e(', '.join(f'{n} {o.replace(chr(95), chr(32))}' for o, n in (r.get('reports') or {}).items()))}"
             f"</td></tr>" for r in c["rows"][:TOP])
-        parts.append(f"<h2>{e(c['label'])}</h2><p>{c['listings']:,} endpoints in the running, "
-                     f"{c['with_repeat_payers']:,} with repeat payers on the chain.</p>"
+        on_chain = (f"{c['with_repeat_payers']:,} with repeat payers on the chain" if signed else
+                    "delivery signs not read from the chain for this sheet")
+        parts.append(f"<h2>{e(c['label'])}</h2><p>{c['listings']:,} endpoints in the running, {on_chain}.</p>"
                      f"<table><tr><th>Endpoint</th><th>Market</th><th>Price</th><th>Price honesty</th>"
                      f"<th>Settles only on delivery</th><th>Real payers (30 days)</th><th>Repeat payers</th>"
                      f"<th>Buyers' reports</th></tr>{rows}</table>")
     from agoranome_inspector import theme
 
+    signs_note = (f"The signs are those read for sheet <code>{e(str(signed.get('sheet')))}</code>." if signed else
+                  "No delivery signs were read from the chain for these sheets, so the payer columns are empty; "
+                  "an empty column is not a count of zero.")
     body = f"""<p class="eyebrow">Agoranome inspector</p>
 <h1>Best buys, by kind of job</h1>
 <p class="lead">For each kind of job, the paid endpoints in the running this week, in the order of the published rule
 <code>{e(RULE)}</code>: honest on price first, then those that promise to settle only on delivery, then the lower price.
 </p>
 <p>Beside each, its delivery signs: real and repeat payers read from the Base chain over 30 days (x402 sellers),
-and what paying buyers reported. Signs are shown, never ranked, and no seller can pay for a place. Every row is
-built from the signed open book: <a href="../{e(file)}">the full list</a>, <a href="../index.html">the sheet</a>.</p>
+and what paying buyers reported. Signs are shown, never ranked, and no seller can pay for a place. {signs_note}
+Every row is built from the signed open book: <a href="../{e(file)}">the full list</a>, <a href="../index.html">the
+sheet</a>.</p>
 {''.join(parts)}"""
     return theme.page("Agoranome: best buys by kind of job", body, depth=1, wide=True, current="best-buy")

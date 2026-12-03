@@ -485,7 +485,7 @@ def cmd_signs(args) -> int:
     if run_file and run_file.exists():     # the index's payer counts: they order the reading, never published
         for x in json.loads(run_file.read_text()).get("listings") or []:
             rank[x.get("host")] = max(rank.get(x.get("host"), 0), float(x.get("payers_30d") or 0))
-    reader = signs.ChainReader(args.rpc, pledge.http_post)
+    reader = signs.ChainReader([r.strip() for r in args.rpc if r and r.strip()], pledge.http_post)
     found = signs.build(sheet, reader, rank=rank, days=args.days, max_hosts=args.max_hosts,
                         budget_seconds=args.budget_seconds)
     file = f"signs/{sheet['id']}.json"
@@ -953,7 +953,9 @@ def parser() -> argparse.ArgumentParser:
 
     sg = sub.add_parser("signs", help="delivery signs from the chain: payers and repeat payers of each x402 seller")
     sg.add_argument("site")
-    sg.add_argument("--rpc", required=True, help="a Base RPC URL that answers eth_getLogs")
+    sg.add_argument("--rpc", required=True, action="append",
+                    help="a Base RPC URL that answers eth_getLogs; give it again for a second RPC, tried when the "
+                         "first gives no answer")
     sg.add_argument("--private", help="the private run directory (its index counts order the reading only)")
     sg.add_argument("--days", type=int, default=30)
     sg.add_argument("--max-hosts", type=int, default=500)
