@@ -252,10 +252,11 @@ pre { background: var(--surface-solid); border: 1px solid var(--border); border-
 
 
 def page(title: str, body: str, *, depth: int = 0, wide: bool = False, current: str = "sheet",
-         best_buys: bool = True) -> str:
+         best_buys: bool = True, head: str = "") -> str:
     """A whole HTML page in the site's frame. `body` is trusted HTML the caller built and escaped; `depth` is how
     many folders below the site's root the page sits, so its links to style.css, the mark and the sheet still work.
-    `best_buys` puts the best-buy sheets in the menu; leave it off until the site has them."""
+    `best_buys` puts the best-buy sheets in the menu; leave it off until the site has them. `head` is trusted markup
+    for the page's head (the dataset's JSON-LD and the link to index.json)."""
     e = html.escape
     up = "../" * depth
     here = ' aria-current="page"'
@@ -272,7 +273,7 @@ def page(title: str, body: str, *, depth: int = 0, wide: bool = False, current: 
 <meta name="theme-color" content="#0a121b">
 <link rel="icon" href="{up}{MARK}" type="image/svg+xml">
 <link rel="stylesheet" href="{up}{STYLE}">
-</head>
+{head}</head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <div class="glow" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span>
@@ -305,6 +306,7 @@ def page(title: str, body: str, *, depth: int = 0, wide: bool = False, current: 
       <li><a href="{HOME}">agoranome.com</a></li>
       <li><a href="{INSPECTOR_PAGE}">The inspector's key</a></li>
       <li><a href="{up}book.jsonl">The open book</a></li>
+      <li><a href="{up}index.json">For programs: index.json</a></li>
     </ul>
   </div>
   <div class="wrap footer-base">

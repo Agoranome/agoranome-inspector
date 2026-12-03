@@ -129,10 +129,24 @@ def ask_all(listings: List[Dict[str, Any]], fetcher: SafeFetcher, settings: Sett
     return seen
 
 
+def left_since(previous: Optional[Dict[str, Any]], chosen: List[Dict[str, Any]], listings: List[Dict[str, Any]],
+               min_payers: int) -> Optional[Dict[str, Any]]:
+    """Where the listings on the sheet before that are not chosen now went, in two totals: no longer in the index,
+    or still listed but under the bar of payers. Never a reason per listing: the payer counts stay private."""
+    if not previous or not previous.get("rows"):
+        return None
+    before = {r["resource"] for r in previous["rows"]}
+    gone = before - {x["resource"] for x in chosen}
+    listed = {x["resource"] for x in listings if x.get("resource")}
+    return {"since": previous.get("id"), "left": len(gone), "not_in_index": len(gone - listed),
+            "under_bar": len(gone & listed), "min_payers_30d": min_payers}
+
+
 def run(run_id: Optional[str] = None, *, reader: Optional[IndexReader] = None,
         fetcher: Optional[SafeFetcher] = None, settings: Optional[Settings] = None,
-        clock: Callable[[], str] = _now) -> Dict[str, Any]:
-    """Read the index, choose, ask. The result is the private run file."""
+        clock: Callable[[], str] = _now, previous: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Read the index, choose, ask. The result is the private run file. With the market's sheet before, the run
+    also counts where the listings that left it went (`index.left`)."""
     settings = settings or Settings()
     reader = reader or IndexReader()
     fetcher = fetcher or SafeFetcher()
@@ -142,11 +156,13 @@ def run(run_id: Optional[str] = None, *, reader: Optional[IndexReader] = None,
     started = clock()
     seen = ask_all(chosen, fetcher, settings, clock=clock)
     ended = clock()
+    left = left_since(previous, chosen, index["listings"], settings.min_payers)
     return {
         "kind": RUN_KIND,
         "id": run_id or f"x402-{started[:10]}",
         "index": {"url": index["url"], "read_at": read_at, "total_reported": index["total_reported"],
-                  "complete": index["complete"], "digest": index["digest"], "listings": len(index["listings"])},
+                  "complete": index["complete"], "digest": index["digest"], "listings": len(index["listings"]),
+                  **({"left": left} if left else {})},
         "probe": {"started": started, "ended": ended, "user_agent": fetcher.user_agent,
                   "per_host": settings.per_host, "budget_seconds": int(settings.budget_seconds),
                   "asked": len(seen), "chosen": len(chosen)},

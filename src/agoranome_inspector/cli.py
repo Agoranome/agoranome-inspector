@@ -260,7 +260,7 @@ def cmd_run(args) -> int:
         (private / f"run-{found['id']}.json").write_text(json.dumps(found))
         built = mpp.build(found)
     else:
-        found = run(args.id, settings=_settings(args))
+        found = run(args.id, settings=_settings(args), previous=previous_sheet(args.site, "x402"))
         (private / f"run-{found['id']}.json").write_text(json.dumps(found))
         built = _sheet_from_run(found, args.publish_index_counts)
     reasons = before_signing(built, previous_sheet(args.site, sheet_lib.market_of(built)))

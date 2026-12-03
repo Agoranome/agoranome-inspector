@@ -69,7 +69,7 @@ jobs:
         run: |
           agoranome-inspector weekly-note site
           cd site
-          git add notes index.html
+          git add notes index.html index.json llms.txt sitemap.xml
           if ! git diff --cached --quiet; then
             git commit -q -m "Weekly note $(date -u +%Y-%m-%d)"
             git push origin gh-pages
@@ -82,7 +82,7 @@ jobs:
         run: |
           agoranome-inspector buyer-test site
           cd site
-          git add buyer-test index.html
+          git add buyer-test index.html index.json llms.txt sitemap.xml
           if ! git diff --cached --quiet; then
             git commit -q -m "Buyer test $(date -u +%Y-%m-%d)"
             git push origin gh-pages

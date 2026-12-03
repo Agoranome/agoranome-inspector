@@ -41,6 +41,7 @@ from typing import Any, Dict, List, Optional
 from agoranome_inspector import changes as changes_lib
 from agoranome_inspector import charts
 from agoranome_inspector import links as links_lib
+from agoranome_inspector import machine
 from agoranome_inspector import pick as pick_lib
 from agoranome_inspector import restate as restate_lib
 from agoranome_inspector import sheet as sheet_lib
@@ -279,6 +280,36 @@ def _changes_line(entries: List[Dict[str, Any]], body: Dict[str, Any]) -> str:
                 f"<a href=\"{e(log['body']['file'])}\">The change log</a>.</p>\n")
     return (f"<p><strong>What changed since {e(log['body']['from'])}:</strong> {e('; '.join(said))}. "
             f"<a href=\"{e(log['body']['file'])}\">Every change, listing by listing</a>.</p>\n")
+
+
+def _coverage_line(cover: Optional[Dict[str, Any]]) -> str:
+    """How much of its index a sheet covers, and where the listings that left it went (S6, 3 Dec 2026)."""
+    if not cover:
+        return ""
+    e = html.escape
+    where = "Coinbase's index" if "coinbase" in str(cover.get("index") or "") else "the index"
+    text = (f"<strong>{cover['rows']:,}</strong> of the {cover['index_listings']:,} listings in {e(where)} "
+            f"({e(cover['share'])}) had {cover['min_payers_30d']} or more payers in 30 days. Only they are on the "
+            "sheet; the rest are not asked.")
+    left = cover.get("left") or {}
+    if left.get("left"):
+        text += (f" Of the {left['left']:,} that left the sheet since {e(str(left.get('since')))}: "
+                 f"{e(machine.left_words(left))}.")
+    return f"<p>{text}</p>\n"
+
+
+def _programs_section(index: Optional[Dict[str, Any]]) -> str:
+    """Where a program starts: the front door, and one seller's rows with their proofs."""
+    if not index:
+        return ""
+    e = html.escape
+    folders = ", ".join(f"<code>{e(item['rows_by_host']['file'])}</code>" for item in index["markets"].values())
+    return ("<h2>For programs</h2>\n<p><a href=\"index.json\">index.json</a> names the newest sheet of each market "
+            "with its files, hashes, Merkle root and book entry, and where every other file is; "
+            "<a href=\"llms.txt\">llms.txt</a> says the same in words. One seller's rows on the newest sheet, each "
+            f"with its Merkle proof and the signed entries that prove it, are at {folders}: a record that "
+            "<code>agoranome-inspector verify-record</code> checks alone. Each sheet is also described as a "
+            "<a href=\"https://mlcommons.org/croissant/\">Croissant</a> dataset in <code>croissant/</code>.</p>\n")
 
 
 def _market_section(body: Dict[str, Any], changes: str = "") -> str:
@@ -680,7 +711,12 @@ def write_index(site: Path, book: Book) -> None:
     newest: Dict[str, Dict[str, Any]] = {}
     for x in sheets:
         newest[sheet_lib.market_of(x["body"])] = x
-    sections = "".join(_market_section(x["body"], _changes_line(entries, x["body"]))
+    best_buys = bool(entries_of("bestbuy", entries))
+    # The files programs read (machine.py): index.json, llms.txt, robots.txt, sitemap.xml, croissant/ and rows/.
+    index = machine.write_all(site, entries, lambda x: load_sheet(site, x), best_buys)
+    cover = {m: item.get("coverage") for m, item in ((index or {}).get("markets") or {}).items()}
+    sections = "".join(_market_section(x["body"], _coverage_line(cover.get(sheet_lib.market_of(x["body"])))
+                                       + _changes_line(entries, x["body"]))
                        for x in sorted(newest.values(), key=lambda x: -x["seq"]))
     glance = _charts(site, sheets, newest)
     link_entries = entries_of("links", entries)
@@ -707,15 +743,17 @@ def write_index(site: Path, book: Book) -> None:
 rule. Free, under {e(LICENCE)}. Every figure here is signed in the open book.</p>
 {glance}{sections}<h2>Every sheet</h2>
 <table><tr><th>Market</th><th>Sheet</th><th>Rows</th><th>Files</th><th>Merkle root</th></tr>{rows}</table>
-{own}<h2>The open book</h2>
+{_programs_section(index)}{own}<h2>The open book</h2>
 <p>Every figure above is an entry in <a href="book.jsonl">the book</a> ({len(entries):,} entries), signed with the key
 <code>{e(entries[0]['body']['key']['kid'])}</code>. The newest entry is
 <code>{e(str(entries[-1]['seq']))}:{e(entries[-1]['hash'])}</code>.</p>"""
     # agoranome.com's theme around the same content (Shariar 2026-11-11: "this should be theme, to match rest of the
     # website"); style.css and mark.svg are written beside the page.
     theme.write_assets(site)
-    page = theme.page("Agoranome: the open sheet of machine payment offers", body,
-                      best_buys=bool(entries_of("bestbuy", entries)))
+    head = (machine.dataset_jsonld(index) + "\n"
+            '<link rel="alternate" type="application/json" href="index.json" title="The open sheet for programs">\n'
+            if index else "")
+    page = theme.page("Agoranome: the open sheet of machine payment offers", body, best_buys=best_buys, head=head)
     (site / "index.html").write_text(page, encoding="utf-8")
 
 

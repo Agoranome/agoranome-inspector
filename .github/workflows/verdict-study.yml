@@ -68,7 +68,7 @@ jobs:
           cp "${{ steps.study.outputs.out }}" site/studies/
           agoranome-inspector pages site      # the page links every study
           cd site
-          git add studies index.html
+          git add studies index.html index.json llms.txt sitemap.xml
           git commit -q -m "Verdict study $(date -u +%Y-%m-%d)"
           git push origin gh-pages
       - name: Save the model spend ledger

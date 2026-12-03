@@ -459,7 +459,8 @@ nobody can pay to change one.
 
 Plain files that any static host can serve: `book.jsonl`, `head.json`, `sheets/<id>.json`, `sheets/<id>.csv`,
 `changes/<id>.json`, `links/<id>.json`, `picks/<id>.json`, `signs/<id>.json`, `best-buy/<date>.json`,
-`shelves.json`, `pledge.json`, `accounts.json`, `disputes.json`, `gates.json` and `index.html`. A sheet's id
+`shelves.json`, `pledge.json`, `accounts.json`, `disputes.json`, `gates.json`, `index.html` and the files for
+programs below. A sheet's id
 names its market and day (`x402-2026-11-16`). Each change log
 compares a sheet with the sheet just before it in the same market, and the verifier checks that it does. With no
 `--id`, `verify` checks the newest sheet of each market.
@@ -471,6 +472,29 @@ more an offer asks when it asks more than its listing. Each chart is counted fro
 newest sheets, read only after their hashes match the book; each needs at least 100 offers behind it, and each keeps
 its figures in a table under it. The page draws them with SVG, plain HTML, CSS and an inline script, in soft tones
 checked so every pair of colors stays apart, and fetches nothing from another origin.
+
+### For programs
+
+Each time the page is made, `machine.py` also writes the files programs read, from the book and the files it signs,
+byte for byte the same when nothing changed:
+
+- `index.json`: per market, the newest sheet's files, SHA-256, Merkle root, rule, rows and book entry, its coverage of
+  the index (`3,796 of the 91,149 listings in Coinbase's index (4.2%) had 3 or more payers in 30 days`), and the
+  newest pick table, change log, operators and signs. The verifier checks that every file, hash and entry it names is
+  the one the book signed, and that it names the newest sheet of each market.
+- `llms.txt` (the same in words), `robots.txt` (every reader welcome) and `sitemap.xml`.
+- `croissant/<id>.json`: each sheet as a [Croissant 1.0](https://mlcommons.org/croissant/) dataset, and Dataset
+  JSON-LD in the page's head.
+- `rows/<market>/<host>.json`: one host's rows on its market's newest sheet, each with its Merkle proof and the
+  signed entries that prove it, in the form of the record that travels, so `verify-record` checks a file alone.
+  `rows/<market>/index.json` lists the hosts and the sheet they were made from. Rewritten only when a newer sheet
+  comes. `verify --all` on a site on disk checks every host's file; over the web it checks 20 of them.
+
+`elsewhere`, in `index.json` and in each rows file, names paid answers the Agoranome Lab sells that the sheet does not
+give (a live re-read of a seller, the fair pick by API, which offers deliver), as routes, with the Lab's catalog for
+their prices. It is marked as sold by the Lab, not by the inspector, it is in no signed file, and no verdict, order or
+row depends on it. An x402 sheet's `selection.left` splits the listings that left it since the sheet before into
+two totals: no longer in the index, and still listed but under the bar of payers (never a reason per listing).
 
 ## Running the inspector
 

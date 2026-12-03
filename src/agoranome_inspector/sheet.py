@@ -118,6 +118,7 @@ def build(sheet_id: str, listings: List[Dict[str, Any]], seen: Dict[str, Optiona
             "index_complete": bool(index.get("complete")),
             "index_digest": index.get("digest"),
             "index_counts_published": publish_index_counts,
+            **({"left": index["left"]} if isinstance(index.get("left"), dict) else {}),
         },
         "probe": probe,
         "rows": rows,

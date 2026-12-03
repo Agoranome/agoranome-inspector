@@ -75,6 +75,8 @@ def test_a_change_log_that_skips_a_sheet_is_caught(tmp_path):
     book.append(signer, "changes", {"market": "x402", "from": log["from"], "to": log["to"],
                                     "file": "changes/x402-2026-11-30.json",
                                     "sha256": sha256_hex(log_file.read_bytes()), "counts": log["counts"]})
+    from agoranome_inspector.publish import write_index
+    write_index(tmp_path, book)        # the page and the files programs read follow the book, as every step does
     report = verify(str(tmp_path))
     bad = [c for c in report.checks if not c["ok"]]
     assert len(bad) == 1 and "not the x402 sheet just before" in bad[0]["detail"]

@@ -565,6 +565,31 @@ def recheck(sheet: Dict[str, Any], n: int, ask: Callable[[Dict[str, Any]], Dict[
     return {"asked": len(sample), "same": same, "differ": differ}
 
 
+def check_machine_files(source: str, read: Callable[[str], bytes], entries: List[Dict[str, Any]], report: Report, *,
+                        every: bool = False, pinned_kid: Optional[str] = None) -> None:
+    """index.json names only what the book signed, and each seller's rows file is a record that checks and holds
+    every row of its host on the newest sheet (machine.py). A site made before 3 Dec 2026 has neither: nothing to
+    check. Every host's file is checked with --all on a site on disk; a site read over the web checks 20 of them."""
+    from agoranome_inspector import machine
+
+    try:
+        found = json.loads(read(machine.INDEX))
+    except Exception:   # noqa: BLE001 - absent on older sites
+        found = None
+    if found is not None:
+        problems = machine.check_index(found, entries)
+        report.add("index.json", not problems, "every file, hash and entry it names is the one the book signed"
+                   if not problems else "; ".join(problems[:5]))
+
+    def load(entry: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        return _load_sheet(read, entry, Report())
+
+    local = Path(source).is_dir()
+    for name, ok, detail in machine.check_rows(read, entries, load, every_host=every and local,
+                                               pinned_kid=pinned_kid):
+        report.add(name, ok, detail)
+
+
 def verify(source: str, sheet_id: Optional[str] = None, *, pinned_kid: Optional[str] = None,
            since: Optional[Dict[str, Any]] = None, every: bool = False, recheck_n: int = 0,
            chain_rpc: Optional[str] = None, post: Optional[Callable[[str, bytes], bytes]] = None,
@@ -636,6 +661,7 @@ def verify(source: str, sheet_id: Optional[str] = None, *, pinned_kid: Optional[
         report.add(f"shelf {entry['seq']}", not problems,
                    ", ".join(f"{c['name']} {c['grade']}" for c in entry["body"].get("shelves") or [])
                    + f" (rule {entry['body'].get('rule')}, recomputed)" if not problems else "; ".join(problems))
+    check_machine_files(source, read, entries, report, every=every, pinned_kid=pinned_kid)
     if recheck_n and sheet is not None and report.ok:
         if ask is None:
             from agoranome_inspector import mpp
