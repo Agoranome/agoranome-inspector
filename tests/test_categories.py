@@ -9,6 +9,18 @@ from agoranome_inspector.cli import main
 from test_pick import published_site
 
 SET = json.loads((Path(__file__).parent / "data" / "cat2_hand_checked.json").read_text())
+# The digest of the rule's tables. The Lab's copy (AEAx src/revenue/insights/kinds.py, tests/test_kinds_cat2.py) holds
+# the same: change both and both digests together, or the Lab and the inspector file a listing differently.
+DIGEST = "25e479ceac0e3c3f8ec28d435509bd91c0180ba493d5940c0965a1402efe7f23"
+
+
+def test_the_rule_is_the_one_the_lab_copied():
+    import hashlib
+
+    spec = {"kinds": [[k, label, s, w, [list(p) for p in pairs]] for k, label, s, w, pairs in categories.KINDS],
+            "neutral": sorted(categories.NEUTRAL),
+            "weights": [categories.STRONG, categories.WEAK, categories.PAIR, categories.REPEAT, categories.MIN_SCORE]}
+    assert hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest() == DIGEST
 
 
 def agree(rows, file):
