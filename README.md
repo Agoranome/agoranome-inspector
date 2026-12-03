@@ -345,7 +345,9 @@ more than 900 blocks, about 30 minutes, apart), payers that paid five or more ot
 it (a sweep, not a choice), and payments from the seller's own addresses. An address named by more than one host
 is a platform's and counted apart; a host with more than 20,000 transfers in the window is marked busy and not
 read. `signs/<id>.json` holds counts only: no payer is named, and Coinbase's Bazaar figures are never used. The
-verifier checks the file against its sheet and, with `--chain`, reads three hosts again.
+verifier checks the file against its sheet and, with `--chain`, reads three hosts again. A call the RPC turns away in
+passing (a 429, a 5xx, a timeout or a dropped connection) is tried again up to five times, 2, 4, 8 and 16 seconds
+apart: on 30 Nov 2026 one 502 Bad Gateway lost the week's signs.
 
 Signs are facts beside a row. No verdict and no rank under `pick-1` or `best-buy-1` uses them; a later rule will say
 so before it does.
@@ -366,6 +368,15 @@ Per category on the newest sheets, the ten listings an agent can pay that rank f
 job to match: honest on price, then a Fair Offer block, then the lower price (`best-buy-1`,
 `src/agoranome_inspector/bestbuy.py`). Each row shows its signs from the chain and its buyers' report counts beside
 it, unranked. The weekly run writes `best-buy/<date>.json` and a page; the verifier rebuilds both from the sheets.
+
+The page (`best-buy/index.html`) opens with every kind of job at a glance (`bestbuy_charts.py`): what a call costs in
+each kind on one log scale (the middle 80% of prices, the middle half and the middle price), and a table of every kind
+with a thin bar for price honesty and one for delivery signs. Each kind then gets five figures (middle price, sellers,
+how many asked what they list, sellers with a buyer who came back, promises to settle only on delivery), a column
+chart of its prices, and, for x402 sellers read on the chain, a grid of price against real payers, seller by seller.
+Everything is counted from every row of the signed best-buy file, signs once per seller, and no chart names a seller.
+A week whose chain read failed says so at the top, and its payer columns read "not read", never zero; MPP sellers are
+not read on the chain and say so. x402 kinds are the lab's keyword kinds; MPP kinds keep the names MPP's catalog gives.
 
 ## Sellers' disputes
 

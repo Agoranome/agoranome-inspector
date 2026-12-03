@@ -65,6 +65,9 @@ CHUNK = 10_000
 MIN_CHUNK = 500
 FINALITY = 10             # blocks left off the head
 RECHECK = 3
+TRIES = 5                 # a call the RPC turned away for a moment (a 429, a 5xx, a dropped connection) is tried again
+BACKOFF = 2.0             # seconds before the first try again, doubling each time
+PASSING = {408, 425, 429, 500, 502, 503, 504}
 
 METHOD = [
     "Every USDC Transfer on Base into a host's pay-to addresses in the window counts; the addresses are those its "
@@ -118,24 +121,52 @@ def targets(sheet: Dict[str, Any], rank: Optional[Dict[str, float]] = None,
     return {h: sorted(pay_to[h]) for h in sorted(order)}, shared
 
 
+def passing(error: BaseException) -> bool:
+    """Whether an RPC's failure is the kind that passes: too many calls, a gateway or server error, a timeout or a
+    dropped connection. A refusal (400, 401, 403, 404) is not, nor is an answer the RPC gave (those are ValueErrors,
+    and a range it refuses is read again in halves)."""
+    import http.client
+    import socket
+    import urllib.error
+
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code in PASSING
+    return isinstance(error, (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError,
+                              http.client.HTTPException))
+
+
 class ChainReader:
-    """USDC Transfers into many addresses at once, over a Base RPC, in block chunks the RPC accepts."""
+    """USDC Transfers into many addresses at once, over a Base RPC, in block chunks the RPC accepts.
+
+    On 30 Nov 2026 one 502 Bad Gateway from the RPC lost the week's signs (the best-buy page then had none), so a
+    call that fails in passing is tried again, TRIES times in all, BACKOFF seconds apart and doubling."""
 
     def __init__(self, rpc: str, post: Callable[[str, bytes], bytes], chunk: int = CHUNK,
-                 pause: float = 0.05, sleep: Callable[[float], None] = time.sleep):
+                 pause: float = 0.05, sleep: Callable[[float], None] = time.sleep, tries: int = TRIES,
+                 backoff: float = BACKOFF):
         self.rpc, self.post, self.chunk, self.pause, self.sleep = rpc, post, chunk, pause, sleep
+        self.tries, self.backoff = max(1, tries), backoff
+
+    def _call(self, method: str, params: list) -> Any:
+        for attempt in range(self.tries):
+            try:
+                return _rpc(self.rpc, method, params, self.post)
+            except Exception as error:      # noqa: BLE001 (only a failure in passing is tried again)
+                if attempt + 1 >= self.tries or not passing(error):
+                    raise
+                self.sleep(self.backoff * 2 ** attempt)
 
     def head(self) -> int:
-        return int(_rpc(self.rpc, "eth_blockNumber", [], self.post), 16)
+        return int(self._call("eth_blockNumber", []), 16)
 
     def logs(self, addresses: List[str], start: int, end: int) -> List[Dict[str, Any]]:
         out, block = [], start
         while block <= end:
             stop = min(block + self.chunk - 1, end)
             try:
-                found = _rpc(self.rpc, "eth_getLogs", [{
+                found = self._call("eth_getLogs", [{
                     "address": BASE_USDC, "fromBlock": hex(block), "toBlock": hex(stop),
-                    "topics": [TRANSFER_TOPIC, None, [_topic(a) for a in addresses]]}], self.post)
+                    "topics": [TRANSFER_TOPIC, None, [_topic(a) for a in addresses]]}])
             except ValueError:
                 if self.chunk <= MIN_CHUNK:
                     raise
