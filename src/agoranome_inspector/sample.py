@@ -43,7 +43,7 @@ def build(found: Dict[str, Any], min_payers: int = sheet_lib.REAL_DEMAND_PAYERS)
         return None
     index = {k: v for k, v in (found.get("index") or {}).items() if k != "left"}
     built = sheet_lib.build(found["id"] + SUFFIX, drawn["drawn"], drawn["seen"], index=index, probe=drawn["probe"],
-                            min_payers=1)
+                            min_payers=1, categories_rule=found.get("categories"))
     built["selection"] = {**built["selection"], "under_payers_30d": min_payers,
                           "sample": {"seed": drawn["seed"], "pool": drawn["pool"], "drawn": len(drawn["drawn"]),
                                      "how": ("the listings with fewer payers than the bar (1 to "

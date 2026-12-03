@@ -201,9 +201,12 @@ def run(run_id: Optional[str] = None, *, reader: Optional[IndexReader] = None,
         sample = {"seed": seed, "pool": len(pool), "drawn": drawn, "seen": sample_seen,
                   "probe": {"started": sample_started, "ended": clock(), "asked": len(sample_seen),
                             "chosen": len(drawn)}}
+    from agoranome_inspector import categories
+
     return {
         "kind": RUN_KIND,
         "id": run_id or f"x402-{started[:10]}",
+        "categories": categories.RULE,
         "index": {"url": index["url"], "read_at": read_at, "total_reported": index["total_reported"],
                   "complete": index["complete"], "digest": index["digest"], "listings": len(index["listings"]),
                   **({"left": left} if left else {})},

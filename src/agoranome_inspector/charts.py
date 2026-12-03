@@ -390,7 +390,7 @@ def trend_chart(sheets: Sequence[Dict[str, Any]]) -> str:
                    ["Market", "Sheet of", "Don't match", "Judged", "Share"], table)
 
 
-def categories_chart(market: str, rows: Sequence[Dict[str, Any]]) -> str:
+def categories_chart(market: str, rows: Sequence[Dict[str, Any]], filed_by: Optional[str] = None) -> str:
     """A dot plot: the share of judged offers that don't match their listing, one dot per kind of job on a common
     scale, most first, with every judged offer together (small kinds included) as a dashed line across them."""
     every_kind = by_category(rows)
@@ -431,7 +431,7 @@ def categories_chart(market: str, rows: Sequence[Dict[str, Any]]) -> str:
                     for c in found + [every]],
                    note=f"Kinds of job with at least {MIN_GROUP} judged offers; the dashed line is every judged "
                         "offer together. A difference can mean the listing is out of date; it is counted, not held "
-                        "against anyone.")
+                        "against anyone." + (f" Kinds of job as the rule {filed_by} filed them." if filed_by else ""))
 
 
 def markup_chart(market: str, rows: Sequence[Dict[str, Any]]) -> str:
@@ -512,7 +512,8 @@ def section(sheet_entries: Sequence[Dict[str, Any]], loaded: Dict[str, Dict[str,
                trend_chart(sheet_entries)]
     for m in order:
         if m in loaded:
-            figures += [categories_chart(m, loaded[m]["rows"]), markup_chart(m, loaded[m]["rows"])]
+            figures += [categories_chart(m, loaded[m]["rows"], (loaded[m].get("selection") or {}).get("categories")),
+                        markup_chart(m, loaded[m]["rows"])]
     figures = [f for f in figures if f]
     if not figures:
         return ""

@@ -221,8 +221,10 @@ def cmd_measure(args) -> int:
 def _sheet_from_run(found: dict, publish_index_counts: bool) -> dict:
     from agoranome_inspector import sheet as sheet_lib
 
+    # A run file made before cat-2 names no rule, and its listings were filed by cat-1.
     return sheet_lib.build(found["id"], found["listings"], found["seen"],
-                           index=found["index"], probe=found["probe"], publish_index_counts=publish_index_counts)
+                           index=found["index"], probe=found["probe"], publish_index_counts=publish_index_counts,
+                           categories_rule=found.get("categories"))
 
 
 def cmd_sheet(args) -> int:

@@ -384,6 +384,23 @@ job to match: honest on price, then a Fair Offer block, then the lower price (`b
 `src/agoranome_inspector/bestbuy.py`). Each row shows its signs from the chain and its buyers' report counts beside
 it, unranked. The weekly run writes `best-buy/<date>.json` and a page; the verifier rebuilds both from the sheets.
 
+### Kinds of job (`cat-2`)
+
+Each x402 row's kind of job (its `category`) is filed by `cat-2` (`src/agoranome_inspector/categories.py`) from the
+listing's published words only: the sorted, stemmed words of its name, description, tags and address that the pick
+table publishes. Each kind has strong words (3) and weak ones (1), a little more when the listing repeats a word, and
+pairs of words that count together; the highest score wins if it reaches 3, else the row is Other. Words every paid
+listing says (x402, usdc, pay, agent) count for none. The kinds and their keys are the Lab's, so its paid answers that
+take a kind keep their names.
+
+The sheets before 7 Dec 2026 were filed by `cat-1`, the first of eleven keyword patterns that matched anywhere in the
+text: one word settled it (a Bitrefill invoice-status endpoint and a business-days clock sat under "PDF and OCR"). On
+300 rows of the sheet of 30 Nov 2026 whose kinds were set by reading them (`tests/data/cat2_hand_checked.json`, with
+the meaning of each kind), `cat-2` agrees with the hand on 83 of the 100 rows held out from its tuning and `cat-1` on
+50. A sheet says the rule in `selection.categories`, its pick table in `categories`, the best-buy file in
+`filed_by`, and the by-kind chart in its note; the verifier files each pick row again from its words. Category
+history breaks at the switch: compare kinds across it with care.
+
 ## Sellers' disputes
 
 A seller that finds its row wrong says so at the lab (`POST https://api.agoranome.com/disputes`): the row's
