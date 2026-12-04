@@ -1,0 +1,36 @@
+# Agoranome inspector: the open sheet
+
+> A free, signed weekly record of paid endpoints that machines buy from: what each listing states (listed), what its endpoint asked when asked without paying (seen), and the verdict under a published rule (verdict). Nothing is paid and nothing here is for sale. Free under CC BY 4.0; every figure is signed in an open book.
+
+Start at [index.json](https://inspector.agoranome.com/index.json): the newest sheet of each market, its files, hashes, Merkle root and book entry, and where everything else is.
+
+## Sheets
+
+- [mpp-2026-11-30](https://inspector.agoranome.com/sheets/mpp-2026-11-30.json) (mpp, rule mpp-1, 1,422 rows; [CSV](https://inspector.agoranome.com/sheets/mpp-2026-11-30.csv)): one row per listing, with `listed`, `seen` and `verdict`.
+  One seller's rows, with Merkle proofs: https://inspector.agoranome.com/rows/mpp/<host>.json (the hosts are listed in https://inspector.agoranome.com/rows/mpp/index.json).
+  [pick table (the fair pick ranks it)](https://inspector.agoranome.com/picks/mpp-2026-11-30.json)
+  [change log](https://inspector.agoranome.com/changes/mpp-2026-11-30.json)
+  [operators (hosts that ask payment to one address)](https://inspector.agoranome.com/links/mpp-2026-11-30.json)
+- [x402-2026-11-30](https://inspector.agoranome.com/sheets/x402-2026-11-30.json) (x402, rule sheet-2, 3,796 rows; [CSV](https://inspector.agoranome.com/sheets/x402-2026-11-30.csv)): one row per listing, with `listed`, `seen` and `verdict`.
+  3,796 of the 91,149 listings in the index (4.2%) had 3 or more payers in 30 days and are on this sheet.
+  One seller's rows, with Merkle proofs: https://inspector.agoranome.com/rows/x402/<host>.json (the hosts are listed in https://inspector.agoranome.com/rows/x402/index.json).
+  [pick table (the fair pick ranks it)](https://inspector.agoranome.com/picks/x402-2026-11-30.json)
+  [change log](https://inspector.agoranome.com/changes/x402-2026-11-30.json)
+  [operators (hosts that ask payment to one address)](https://inspector.agoranome.com/links/mpp-2026-11-30.json)
+  [delivery signs from the chain](https://inspector.agoranome.com/signs/x402-2026-11-23.json)
+
+- [Best buys by kind of job](https://inspector.agoranome.com/best-buy/2026-11-30-0x6f4f8297e8.json)
+
+## Check it
+
+- The book: [book.jsonl](https://inspector.agoranome.com/book.jsonl), each entry hash-chained and signed (Ed25519); its first key's kid is 7pG2bGERXACET2iKMCbgBBKsud-c-6gA-b0aoHVkgTg.
+- `pip install "git+https://github.com/Agoranome/agoranome-inspector"`, then `agoranome-inspector verify https://inspector.agoranome.com/ --all --key=7pG2bGERXACET2iKMCbgBBKsud-c-6gA-b0aoHVkgTg`.
+- Each sheet states its rule's whole text in its `method`; the verifier judges every row again.
+
+## Elsewhere (sold by the Agoranome Lab, not by the inspector)
+
+Sold by the Agoranome Lab, not by the inspector. These are answers the sheet does not give: a live re-read, a ranked pick, delivery odds. No verdict, order or row on this site depends on them; the sheet is free and stays free.
+- live_status: POST https://api.agoranome.com/v1/status/1 (x402). A live re-read of a seller's offer against its listing under the same comparison as the sheet (status-2), signed and valid 24 hours: fresher than this week's row.
+- fair_pick: GET https://api.agoranome.com/v1/pick (x402). The fair pick for a job and a budget, ranked by pick-2 from these tables, as one paid call (the same answer is free at https://agoranome.com/pick).
+- which_delivers: GET https://api.agoranome.com/v1/facts/delivers (x402). The five offers in a kind of job most likely to deliver at their listed terms, by odds from the Lab's own paid calls, signed.
+- Prices: https://api.agoranome.com/v1/catalog
