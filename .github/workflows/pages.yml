@@ -1,7 +1,8 @@
 name: Rebuild pages
 
-# Rewrites the pages people read (index.html, best-buy/index.html) and their theme (style.css, mark.svg) on the
-# published site from the book as it stands, when the look changes between weekly runs. Started by hand from the
+# Rewrites the pages people read (index.html, best-buy/index.html), their theme (style.css, mark.svg) and the files
+# programs read (index.json, llms.txt, robots.txt, sitemap.xml, croissant/, rows/) on the published site from the book
+# as it stands, when the look changes between weekly runs. Started by hand from the
 # Actions tab, and on its own when the theme or the page code changes on main. It signs nothing, needs no secret and
 # never touches the book: the pages only show what the book's entries already say. The weekly run writes the same
 # pages each Monday.
@@ -15,6 +16,7 @@ on:
       - src/agoranome_inspector/bestbuy.py
       - src/agoranome_inspector/bestbuy_charts.py
       - src/agoranome_inspector/charts.py
+      - src/agoranome_inspector/machine.py
 
 permissions:
   contents: write
@@ -49,7 +51,10 @@ jobs:
           agoranome-inspector pages site
           agoranome-inspector verify site --all ${INSPECTOR_FIRST_KID:+"--key=$INSPECTOR_FIRST_KID"}
           cd site
-          git add -A index.html style.css mark.svg best-buy 2>/dev/null || git add -A index.html style.css mark.svg
+          git add -A index.html style.css mark.svg
+          for path in best-buy index.json llms.txt robots.txt sitemap.xml croissant rows; do
+            if [ -e "$path" ]; then git add -A "$path"; fi
+          done
           if git diff --cached --quiet; then
             echo "::notice::The pages were already up to date."
             exit 0

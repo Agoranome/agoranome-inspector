@@ -21,7 +21,9 @@ Built only from what the book already signed, so anyone can build it again:
   the newest signs file                   real and repeat payers of each x402 seller, read from the chain
   every buyers' report in the book        outcomes reported by wallets that paid, each tied to its payment
 
-A kind of job is the listing's category, by the lab's keyword rules (the same as the sheet's). Within a category the
+A kind of job is the listing's category as its sheet filed it: under cat-2 (categories.py) from the listing's
+published words, or under cat-1, the lab's first keyword rules, for sheets that name no rule; `filed_by` names the
+rule of each market whose pick table names one. Within a category the
 order is pick-1's without a job to match: honest on price first, then a promise to settle only on delivery, then the
 lower price, then the address. Signs and reports are shown beside each row and never move it: a rule that ranks by
 them will be a new rule with its own name. The page shows the first TOP of each category; the file holds every row,
@@ -82,7 +84,13 @@ def build(tables: List[Dict[str, Any]], signs_file: Optional[Dict[str, Any]], re
         categories.append({"category": key, "label": LABELS.get(key, key), "listings": len(rows),
                            "with_repeat_payers": sum(1 for r in rows if (r.get("signs") or {}).get("repeat_payers")),
                            "rows": rows})
-    return {"kind": KIND, "format": FORMAT, "rule": RULE, "sources": sources, "categories": categories}
+    out = {"kind": KIND, "format": FORMAT, "rule": RULE, "sources": sources, "categories": categories}
+    # The rule that filed each market's rows (categories.py), when its pick table names one: a table made before
+    # cat-2 names none, and the files built from it stay as they were.
+    filed = {t["market"]: t["categories"] for t in tables if t.get("categories")}
+    if filed:
+        out["filed_by"] = dict(sorted(filed.items()))
+    return out
 
 
 def inputs(entries: List[Dict[str, Any]], read) -> Optional[Dict[str, Any]]:
@@ -147,20 +155,29 @@ def page(found: Dict[str, Any], file: str, newest_signs: Optional[Dict[str, Any]
             f"<th>Settles only on delivery</th><th>Real payers (30 days)</th><th>Repeat payers</th>"
             f"<th>Buyers' reports</th></tr>{rows}</table>")
     parts = ""
-    if groups[True]:
+    filed = (found.get("filed_by") or {}).get("x402")
+    if groups[True] and filed:
+        parts += (f"<h2>Kinds of job by the rule <code>{e(filed)}</code></h2>\n<p>x402 listings are filed into kinds "
+                  f"of job by <code>{e(filed)}</code> from each listing's published words, the same rule as the "
+                  "sheet's.</p>\n" + "\n".join(groups[True]) + "\n")
+    elif groups[True]:
         parts += ("<h2>Kinds of job by the lab's keyword rules</h2>\n<p>x402 listings are sorted into kinds of job by "
                   "the lab's keyword rules, the same as the sheet's.</p>\n" + "\n".join(groups[True]) + "\n")
     if groups[False]:
         parts += ("<h2>Kinds of job as MPP's catalog names them</h2>\n<p>MPP's catalog names each service's kind "
                   "itself, so these keep its names.</p>\n" + "\n".join(groups[False]) + "\n")
     drawn = charts.overview(list(kinds.values()), found)
+    signed = (found.get("sources") or {}).get("signs")
+    signs_note = (f"The signs are those read for sheet <code>{e(str(signed.get('sheet')))}</code>. "
+                  if isinstance(signed, dict) and signed.get("sheet") else "")
     body = f"""<p class="eyebrow">Agoranome inspector</p>
 <h1>Best buys, by kind of job</h1>
 <p class="lead">For each kind of job, the paid endpoints in the running this week, in the order of the published rule
 <code>{e(RULE)}</code>: honest on price first, then those that promise to settle only on delivery, then the lower price.
 </p>
 <p>Beside each, its delivery signs: real and repeat payers read from the Base chain over 30 days (x402 sellers),
-and what paying buyers reported. Signs are shown, never ranked, and no seller can pay for a place. Every row is
-built from the signed open book: <a href="../{e(file)}">the full list</a>, <a href="../index.html">the sheet</a>.</p>
+and what paying buyers reported. Signs are shown, never ranked, and no seller can pay for a place. {signs_note}Every
+row is built from the signed open book: <a href="../{e(file)}">the full list</a>, <a href="../index.html">the sheet</a>.
+</p>
 {charts.notice(found, newest_signs)}{drawn}{parts}{SCRIPT if drawn or parts else ""}"""
     return theme.page("Agoranome: best buys by kind of job", body, depth=1, wide=True, current="best-buy")

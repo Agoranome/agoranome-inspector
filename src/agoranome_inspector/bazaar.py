@@ -29,7 +29,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from agoranome_inspector import networks
+from agoranome_inspector import categories, networks
 from agoranome_inspector.canonical import digest
 from agoranome_inspector.pick import x402_words
 from agoranome_inspector.probe import options
@@ -37,7 +37,8 @@ from agoranome_inspector.probe import options
 INDEX_URL = "https://api.cdp.coinbase.com/platform/v2/x402/discovery/resources"
 REAL_DEMAND_PAYERS = 3   # unique payers in 30 days, the lab's "traction"
 
-# The lab's category rules (key, keyword pattern); the first match wins.
+# cat-1, the lab's first category rules (key, keyword pattern); the first match wins. Kept to read the sheets filed
+# under it; new sheets are filed under cat-2 (categories.py).
 CATEGORIES = [
     ("documents", r"\bpdf\b|\bocr\b|document|invoice|receipt pars"),
     ("media", r"image|video|audio|speech|\btts\b|transcri|voice|photo"),
@@ -77,16 +78,17 @@ def normalize(item: Dict[str, Any]) -> Dict[str, Any]:
         resource = ""          # not a URL: never on the sheet, so nothing else a seller wrote there is signed
     host = (urlparse(resource).hostname or "").lower()
     quality = item.get("quality") or {}
-    tags = [str(t) for t in item.get("tags") or []]
+    words = x402_words(item) if resource else []
     return {
         "resource": resource,
         "host": host,
         "listed": options(item),
         "payers_30d": _int(quality.get("l30DaysUniquePayers")),
         "calls_30d": _int(quality.get("l30DaysTotalCalls")),
-        "category": categorize(str(item.get("serviceName") or host), str(item.get("description") or ""),
-                               tags, resource),
-        "words": x402_words(item) if resource else [],     # for the fair pick (pick.py): sorted words, no sentences
+        # The kind of job under cat-2 (categories.py), from the same words the pick table publishes, so anyone can
+        # file the row again. cat-1, `categorize` below, filed the sheets that name no rule.
+        "category": categories.categorize(words),
+        "words": words,     # for the fair pick (pick.py): sorted words, no sentences
     }
 
 

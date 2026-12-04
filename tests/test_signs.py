@@ -130,3 +130,43 @@ def test_a_signs_file_that_does_not_follow_its_sheet_is_found(tmp_path, monkeypa
     # Out of time before any read: every host is left "not_read", and the file says it is incomplete.
     late = signs.build(sheet, reader, budget_seconds=1, clock=iter([0, 5, 5, 5, 5, 5, 5, 5]).__next__)
     assert not late["complete"] and late["totals"]["not_read"] == 7
+
+
+def test_every_seller_is_read_busiest_first_and_the_range_grows_back(tmp_path, monkeypatch, capsys):
+    """S9 (3 Dec 2026): no cap of 500 sellers; the busiest are read first, so a run out of time leaves the quietest
+    unread; a refused block range no longer keeps every later call small."""
+    from agoranome_inspector import measure
+
+    m = market()
+    monkeypatch.setattr(measure, "IndexReader", lambda: m.reader())
+    monkeypatch.setattr(measure, "SafeFetcher", lambda: m.fetcher())
+    key = tmp_path / "key.pem"
+    main(["keygen", "--out", str(key)])
+    site = tmp_path / "site"
+    assert main(["run", str(site), "--private", str(tmp_path / "p"), "--key-file", str(key), "--id", "2026-11-16",
+                 "--concurrency", "2"]) == 0
+    _, sheet = sheet_of(site)
+    pay_to, _ = signs.targets(sheet)
+    assert len(pay_to) == 9                               # every seller, with no cap
+    assert len(signs.targets(sheet, max_hosts=2)[0]) == 2
+    order = signs.busiest_first(pay_to, {"h7.example": 50.0})
+    assert order[0] == "h7.example"
+    # A hard limit of 2,500 blocks: after the first refusals, the range settles at what was answered.
+    calls = []
+    reader = signs.ChainReader("https://rpc.example", fake_rpc(limit=2_500, calls=calls), pause=0)
+    signs.build(sheet, reader)
+    days = 30 * signs.BLOCKS_PER_DAY
+    assert reader.chunk == 2_500 and reader.ceiling == 2_500
+    assert calls.count("eth_getLogs") < days / 2_500 * 1.05
+    # No limit: the range grows to a day, so 30 days take about 30 calls after the first 10,000-block ones.
+    calls = []
+    reader = signs.ChainReader("https://rpc.example", fake_rpc(limit=10 ** 9, calls=calls), pause=0)
+    signs.build(sheet, reader)
+    assert reader.chunk == signs.BLOCKS_PER_DAY and calls.count("eth_getLogs") < 80
+    # Out of time part way, one address a call: the busiest seller is read, the others are not.
+    monkeypatch.setattr(signs, "BATCH", 1)
+    ticks = iter([0] * (1 + 30 * len(pay_to["h1.example"])) + [10 ** 9] * 10_000)
+    late = signs.build(sheet, signs.ChainReader("https://rpc.example", fake_rpc(limit=10 ** 9), pause=0),
+                       rank={"h1.example": 99.0}, budget_seconds=1, clock=lambda: next(ticks))
+    states = {h["host"]: h["state"] for h in late["hosts"]}
+    assert states["h1.example"] == "counted" and "not_read" in states.values()

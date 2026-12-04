@@ -57,6 +57,12 @@ if [ -n "${ANSWER_ID:-}" ]; then
 fi
 
 "$INSPECTOR" close "$SITE" ${CLOSE_PERIOD:+--period "$CLOSE_PERIOD"}
+# The gates again once a month has closed, so the money gate names the month just closed (the weekly run does this
+# too, but only on Mondays: on 3 Dec 2026 the page still named October, though November had closed on 2 Dec). A new
+# entry only when a figure changed; a lab page that can't be read leaves the gates as they were.
+if ! "$INSPECTOR" gates "$SITE" ${LAB_GATES:+--source "$LAB_GATES"}; then
+  echo "::warning::The lab's gates were not read again after the close; see the log above."
+fi
 "$INSPECTOR" verify "$SITE" --all ${INSPECTOR_FIRST_KID:+"--key=$INSPECTOR_FIRST_KID"}
 (
   cd "$SITE"

@@ -10,6 +10,10 @@ name: Weekly sheet
 # its jobs (buyer-test/, outside the book), or, when the run is held or fails, an issue with a model's reading
 # of the log. All are under the month's cap in src/agoranome_inspector/models.py, and none can stop or change
 # a sheet: the measuring step never sees the model key.
+#
+# The Lab's Cloud Scheduler starts it each Monday at 06:17 UTC through the workflow-dispatch API (S12; set up with
+# the Lab's `deploy/gcp/bootstrap.sh inspector-start`). GitHub's own schedule below stays as a back-up: it has come
+# 9.5 to 13 hours late, and a start that finds every market's sheet signed in the last 72 hours runs nothing.
 on:
   schedule:
     - cron: "17 6 * * 1"
@@ -17,6 +21,10 @@ on:
     inputs:
       publish_anyway:
         description: "Publish even if the check before signing holds the sheet (the book will say so)"
+        type: boolean
+        default: false
+      run_again:
+        description: "Run a market even if its sheet was signed in the last 72 hours"
         type: boolean
         default: false
 
@@ -38,6 +46,7 @@ jobs:
       cancel-in-progress: false
     env:
       HAS_MODEL_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+      HAS_HF_TOKEN: ${{ secrets.HF_TOKEN != '' }}
       INSPECTOR_SPEND_LEDGER: spend/spend.jsonl
       INSPECTOR_MODEL: ${{ vars.INSPECTOR_MODEL }}
     steps:
@@ -53,35 +62,51 @@ jobs:
           INSPECTOR_SIGNING_KEY: ${{ secrets.INSPECTOR_SIGNING_KEY }}
           INSPECTOR_FIRST_KID: ${{ vars.INSPECTOR_FIRST_KID }}
           BASE_RPC: ${{ secrets.BASE_RPC }}
+          BASE_RPC_2: ${{ secrets.BASE_RPC_2 }}
+          GH_TOKEN: ${{ github.token }}     # only to upload older sheet files as release assets (archive.py)
           RUN_MARKETS: ${{ vars.RUN_MARKETS }}
           PUBLISH_ANYWAY: ${{ github.event.inputs.publish_anyway == 'true' && 'yes' || '' }}
+          RUN_AGAIN: ${{ github.event.inputs.run_again == 'true' && 'yes' || '' }}
         run: bash scripts/weekly.sh 2>&1 | tee "$RUNNER_TEMP/weekly.log"
       - name: Read the model spend ledger
         if: always() && env.HAS_MODEL_KEY == 'true'
         continue-on-error: true
         run: bash scripts/spend.sh pull
+      - name: Mirror the sheets to the Hugging Face dataset (only with the HF_TOKEN secret)
+        # A copy where data loaders look (hub.py); the signed original stays the site. The dataset is the
+        # HF_DATASET repository variable, Agoranome/open-sheet by default.
+        if: success() && steps.weekly.outputs.ran != 'no' && env.HAS_HF_TOKEN == 'true' && hashFiles('site/book.jsonl') != ''
+        continue-on-error: true
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_DATASET: ${{ vars.HF_DATASET }}
+        run: |
+          agoranome-inspector hub-stage site --out "$RUNNER_TEMP/hub"
+          pip install "huggingface_hub>=0.25,<1"
+          huggingface-cli upload "${HF_DATASET:-Agoranome/open-sheet}" "$RUNNER_TEMP/hub" . --repo-type dataset \
+            --commit-message "Sheets $(date -u +%Y-%m-%d)"
       - name: Weekly note (a model, after publishing)
-        if: success() && env.HAS_MODEL_KEY == 'true' && hashFiles('site/book.jsonl') != ''
+        if: success() && steps.weekly.outputs.ran != 'no' && env.HAS_MODEL_KEY == 'true' && hashFiles('site/book.jsonl') != ''
         continue-on-error: true
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           agoranome-inspector weekly-note site
           cd site
-          git add notes
+          git add notes index.html index.json llms.txt sitemap.xml
           if ! git diff --cached --quiet; then
             git commit -q -m "Weekly note $(date -u +%Y-%m-%d)"
             git push origin gh-pages
           fi
       - name: Buyer test of Agoranome's own listings (a model, after publishing)
-        if: success() && env.HAS_MODEL_KEY == 'true' && hashFiles('site/book.jsonl') != ''
+        if: success() && steps.weekly.outputs.ran != 'no' && env.HAS_MODEL_KEY == 'true' && hashFiles('site/book.jsonl') != ''
         continue-on-error: true
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           agoranome-inspector buyer-test site
           cd site
-          git add buyer-test
+          git add buyer-test index.html index.json llms.txt sitemap.xml
           if ! git diff --cached --quiet; then
             git commit -q -m "Buyer test $(date -u +%Y-%m-%d)"
             git push origin gh-pages

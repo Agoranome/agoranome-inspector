@@ -55,7 +55,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import urlsplit
 
-from agoranome_inspector import networks, sellers
+from agoranome_inspector import categories, networks, sellers
 
 RULE = "pick-1"
 KIND = "agoranome.pick-table"
@@ -278,6 +278,9 @@ def table(sheet: Dict[str, Any], words_by_resource: Dict[str, List[str]],
            "method": METHOD, "left_out": dict(sorted(left_out.items())), "rows": rows}
     if restated is not None:
         out["restated"] = {"rule": restated["rule"], "file": restated["file"]}
+    filed = (sheet.get("selection") or {}).get("categories")
+    if filed:
+        out["categories"] = filed     # the rule that filed each row's kind of job (categories.py)
     return out
 
 
@@ -300,6 +303,11 @@ def check_table(found: Dict[str, Any], sheet: Dict[str, Any]) -> List[str]:
     again = table(sheet, {r: row["words"] for r, row in by_resource.items()}, restated)
     if {k: v for k, v in again.items() if k != "method"} != {k: v for k, v in found.items() if k != "method"}:
         return ["the pick table does not follow from its sheet"]
+    if found.get("categories") == categories.RULE:
+        # Under cat-2 a row's kind of job follows from its published words alone: file each row again.
+        wrong = [r for r, row in by_resource.items() if row.get("category") != categories.categorize(row["words"])]
+        if wrong:
+            return [f"{len(wrong)} row(s) are not filed as {categories.RULE} files their words, first: {wrong[0]}"]
     return []
 
 

@@ -154,6 +154,17 @@ sheet-2 first, so a change of rule is never counted as a change in the market.
 A rule never changes once a sheet is published under it. A new rule gets a new name, and each sheet names the
 rule it was judged by, so an old sheet always verifies under its own rule.
 
+### Below the bar: the week's sample
+
+The x402 sheet asks only listings with 3 or more payers in 30 days (3,796 of 91,149 on 30 Nov 2026). Each run also
+draws 300 listings at random from those with 1 or 2 payers, one per resource, ordered by the SHA-256 of the run's id
+and the resource (so no seller can place itself in the draw), and asks them exactly as the sheet's are asked, under
+the same rule (`sample.py`, `--sample`, 0 for none). They are signed apart, as a `sample` entry and
+`samples/<id>-sample.json` with its CSV: a sheet in every check, so the verifier judges every row again, and checks
+the draw the entry states. They are in no figure of the sheet: not its summary, charts, pick table, best buys,
+operators, change log or `index.json`'s coverage. Only how many were drawn from how many is published, never a payer
+count.
+
 ### What the sheet cannot see
 
 - **What a paying buyer is asked.** An endpoint can tell the inspector apart (its User-Agent says what it is, and
@@ -349,6 +360,12 @@ verifier checks the file against its sheet and, with `--chain`, reads three host
 passing (a 429, a 5xx, a timeout or a dropped connection) is tried again up to five times, 2, 4, 8 and 16 seconds
 apart: on 30 Nov 2026 one 502 Bad Gateway lost the week's signs.
 
+Every seller on the sheet is read (until 3 Dec 2026 only the busiest 500, so about 1,200 had no signs), the busiest
+first, for at most 90 minutes (`--budget-seconds`): a seller not reached by then is `not_read` and the file says it
+is not complete. A block range the RPC refuses is halved, and grows back after eight answers in a row, never past
+the largest range it answered once a larger one was refused. A second RPC (`BASE_RPC_2`) is tried whenever the
+first gives no answer.
+
 Signs are facts beside a row. No verdict and no rank under `pick-1` or `best-buy-1` uses them; a later rule will say
 so before it does.
 
@@ -376,7 +393,24 @@ how many asked what they list, sellers with a buyer who came back, promises to s
 chart of its prices, and, for x402 sellers read on the chain, a grid of price against real payers, seller by seller.
 Everything is counted from every row of the signed best-buy file, signs once per seller, and no chart names a seller.
 A week whose chain read failed says so at the top, and its payer columns read "not read", never zero; MPP sellers are
-not read on the chain and say so. x402 kinds are the lab's keyword kinds; MPP kinds keep the names MPP's catalog gives.
+not read on the chain and say so. x402 kinds are filed by `cat-2` (below); MPP kinds keep the names MPP's catalog gives.
+
+### Kinds of job (`cat-2`)
+
+Each x402 row's kind of job (its `category`) is filed by `cat-2` (`src/agoranome_inspector/categories.py`) from the
+listing's published words only: the sorted, stemmed words of its name, description, tags and address that the pick
+table publishes. Each kind has strong words (3) and weak ones (1), each counted once however often the listing says it, and
+pairs of words that count together; the highest score wins if it reaches 3, else the row is Other. Words every paid
+listing says (x402, usdc, pay, agent) count for none. The kinds and their keys are the Lab's, so its paid answers that
+take a kind keep their names.
+
+Sheets that name no rule were filed by `cat-1`, the first of eleven keyword patterns that matched anywhere in the
+text: one word settled it (a Bitrefill invoice-status endpoint and a business-days clock sat under "PDF and OCR"). On
+300 rows of the sheet of 30 Nov 2026 whose kinds were set by reading them (`tests/data/cat2_hand_checked.json`, with
+the meaning of each kind), `cat-2` agrees with the hand on 81 of the 100 rows held out from its tuning and `cat-1` on
+50. A sheet says the rule in `selection.categories`, its pick table in `categories`, the best-buy file in
+`filed_by`, and the by-kind chart in its note; the verifier files each pick row again from its words. Category
+history breaks at the switch: compare kinds across it with care.
 
 ## Sellers' disputes
 
@@ -470,7 +504,8 @@ nobody can pay to change one.
 
 Plain files that any static host can serve: `book.jsonl`, `head.json`, `sheets/<id>.json`, `sheets/<id>.csv`,
 `changes/<id>.json`, `links/<id>.json`, `picks/<id>.json`, `signs/<id>.json`, `best-buy/<date>.json`,
-`shelves.json`, `pledge.json`, `accounts.json`, `disputes.json`, `gates.json` and `index.html`. A sheet's id
+`shelves.json`, `pledge.json`, `accounts.json`, `disputes.json`, `gates.json`, `index.html` and the files for
+programs below. A sheet's id
 names its market and day (`x402-2026-11-16`). Each change log
 compares a sheet with the sheet just before it in the same market, and the verifier checks that it does. With no
 `--id`, `verify` checks the newest sheet of each market.
@@ -482,6 +517,48 @@ more an offer asks when it asks more than its listing. Each chart is counted fro
 newest sheets, read only after their hashes match the book; each needs at least 100 offers behind it, and each keeps
 its figures in a table under it. The page draws them with SVG, plain HTML, CSS and an inline script, in soft tones
 checked so every pair of colors stays apart, and fetches nothing from another origin.
+
+### For programs
+
+Each time the page is made, `machine.py` also writes the files programs read, from the book and the files it signs,
+byte for byte the same when nothing changed:
+
+- `index.json`: per market, the newest sheet's files, SHA-256, Merkle root, rule, rows and book entry, its coverage of
+  the index (`3,796 of the 91,149 listings in Coinbase's index (4.2%) had 3 or more payers in 30 days`), and the
+  newest pick table, change log, operators and signs. The verifier checks that every file, hash and entry it names is
+  the one the book signed, and that it names the newest sheet of each market.
+- `llms.txt` (the same in words), `robots.txt` (every reader welcome) and `sitemap.xml`.
+- `croissant/<id>.json`: each sheet as a [Croissant 1.0](https://mlcommons.org/croissant/) dataset, and Dataset
+  JSON-LD in the page's head.
+- `rows/<market>/<host>.json`: one host's rows on its market's newest sheet, each with its Merkle proof and the
+  signed entries that prove it, in the form of the record that travels, so `verify-record` checks a file alone.
+  `rows/<market>/index.json` lists the hosts and the sheet they were made from. Rewritten only when a newer sheet
+  comes. `verify --all` on a site on disk checks every host's file; over the web it checks 20 of them.
+
+With the `HF_TOKEN` secret, the weekly run also copies every sheet's CSV and JSON, its Croissant file, `index.json`
+and the book to a Hugging Face dataset (the `HF_DATASET` variable, `Agoranome/open-sheet` by default), with a card
+whose configs load each market under each rule by name (`hub.py`, `agoranome-inspector hub-stage`). It is a mirror:
+the card says how to check a file against the book on the site. Without the secret the step does nothing.
+
+`elsewhere`, in `index.json` and in each rows file, names paid answers the Agoranome Lab sells that the sheet does not
+give (a live re-read of a seller, the fair pick by API, which offers deliver), as routes, with the Lab's catalog for
+their prices. It is marked as sold by the Lab, not by the inspector, it is in no signed file, and no verdict, order or
+row depends on it. An x402 sheet's `selection.left` splits the listings that left it since the sheet before into
+two totals: no longer in the index, and still listed but under the bar of payers (never a reason per listing).
+
+### Older files
+
+GitHub Pages serves a site of at most 1 GB, and each week adds about 15 MB of sheets, their tables and pick tables.
+So the weekly run keeps the files of the newest twelve weeks on the site and moves an older sheet, table, pick
+table, restatement or sample to an asset of a release named for its month (`archive-2026-11`), with `archive.json`
+on the site saying where each went (`archive.py`; `agoranome-inspector archive-plan` and `archive-apply`). The
+newest file of each kind and market never moves. A file leaves the site only after its asset has been read back
+from the release and matched the book, and the page, `sitemap.xml` and the Croissant files then point to the asset.
+
+The book is not touched: it keeps each file's SHA-256. `verify`, `proof` and `record` follow `archive.json` for a
+file that is no longer on the site, only to a release asset of a GitHub repository, and check the bytes against the
+book as for any other file, so `archive.json` needs no trust. The first files move in February 2027, twelve weeks
+after the first sheet of 11 Nov 2026.
 
 ## Running the inspector
 
@@ -510,7 +587,12 @@ service.
 ### The weekly run
 
 The workflow `Weekly sheet` (`.github/workflows/weekly.yml`, running `scripts/weekly.sh`) runs every Monday at
-06:17 UTC and can be started by hand from the Actions tab. It takes the published site from the `gh-pages` branch,
+06:17 UTC and can be started by hand from the Actions tab. GitHub's own schedule came 9.5 to 13 hours late on each of
+the last three Mondays of November 2026, so the Agoranome Lab's Cloud Scheduler starts it at that time through
+GitHub's workflow-dispatch API (the Lab's `deploy/gcp/bootstrap.sh inspector-start`, with a token limited to this
+repository's Actions), and GitHub's schedule stays as a back-up. A start that finds a market's sheet signed in the
+last 72 hours does not run that market again, and runs nothing after it when no market is left; start it by hand
+with "run again" to run one anyway. It takes the published site from the `gh-pages` branch,
 runs the inspector into it, verifies the whole site with the one command, and only then commits it back to
 `gh-pages`, which GitHub Pages serves. The git history of `gh-pages` is a second record of every week.
 
@@ -530,6 +612,12 @@ It needs, once, in the repository's settings:
    `https://agoranome.github.io/agoranome-inspector/`, forwards there.
 4. **Secrets and variables, Actions, secret `BASE_RPC`** (optional): a Base mainnet RPC address for the signs from
    the chain. Without it the run skips them and says so.
+5. **Secret `BASE_RPC_2`** (optional): a second Base RPC from another provider, tried whenever the first gives no
+   answer.
+6. **Secret `HF_TOKEN`** (optional, with the variable `HF_DATASET`): a Hugging Face token with write access to the
+   dataset the sheets are mirrored to. Without it the mirror step does nothing.
+
+Moving older files to release assets uses the workflow's own token and needs nothing set.
 
 Each market in the repository variable `RUN_MARKETS` (`x402 mpp` when it is not set; `x402` for x402 alone) runs
 in turn into the same book. A market whose run fails publishes nothing that week; the others are still published,

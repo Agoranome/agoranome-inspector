@@ -45,9 +45,9 @@ import json
 import time
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple, Union
 
-from agoranome_inspector.pledge import BASE_USDC, TRANSFER_TOPIC, _rpc
+from agoranome_inspector.pledge import BASE_USDC, TRANSFER_TOPIC
 
 RULE = "signs-1"
 KIND = "agoranome.signs"
@@ -59,14 +59,16 @@ GAP_BLOCKS = 900          # 30 minutes between sessions
 SWEEP_BLOCKS = 1_800      # an hour either side of a one-session payer's payments
 SWEEP_HOSTS = 5
 BUSY = 20_000
-MAX_HOSTS = 500
+MAX_HOSTS = 0             # every seller on the sheet (S9, 3 Dec 2026; 500 before, so 1,200 sellers had no signs)
 BATCH = 100
 CHUNK = 10_000
 MIN_CHUNK = 500
+MAX_CHUNK = BLOCKS_PER_DAY
+GROW_AFTER = 8            # answers in a row at one range before the range is doubled again
 FINALITY = 10             # blocks left off the head
 RECHECK = 3
-TRIES = 5                 # a call the RPC turned away for a moment (a 429, a 5xx, a dropped connection) is tried again
-BACKOFF = 2.0             # seconds before the first try again, doubling each time
+TRIES = 5                 # tries of one call on one RPC, when it fails in passing, before the next RPC
+BACKOFF = 2.0             # seconds before the second try, doubling after (at most 60)
 PASSING = {408, 425, 429, 500, 502, 503, 504}
 
 METHOD = [
@@ -96,8 +98,8 @@ def _address(topic: str) -> str:
 def targets(sheet: Dict[str, Any], rank: Optional[Dict[str, float]] = None,
             max_hosts: int = MAX_HOSTS) -> Tuple[Dict[str, List[str]], Set[str]]:
     """Each host's pay-to addresses for USDC on Base, as its endpoints named them on the sheet, the busiest
-    `max_hosts` first (by `rank`, a private ordering never published, else by rows); and the addresses more than one
-    host names (a platform's)."""
+    `max_hosts` first (by `rank`, a private ordering never published, else by rows; 0 for every host); and the
+    addresses more than one host names (a platform's)."""
     pay_to: Dict[str, Set[str]] = defaultdict(set)
     rows_of: Dict[str, int] = defaultdict(int)
     for r in sheet.get("rows") or []:
@@ -117,66 +119,118 @@ def targets(sheet: Dict[str, Any], rank: Optional[Dict[str, float]] = None,
             named[a] += 1
     shared = {a for a, n in named.items() if n > 1}
     rank = rank or {}
-    order = sorted(pay_to, key=lambda h: (-rank.get(h, 0), -rows_of[h], h))[:max(max_hosts, 0)]
+    order = busiest_first(pay_to, rank, rows_of)
+    if max_hosts and max_hosts > 0:
+        order = order[:max_hosts]
     return {h: sorted(pay_to[h]) for h in sorted(order)}, shared
 
 
+def busiest_first(pay_to: Dict[str, Any], rank: Optional[Dict[str, float]] = None,
+                  rows_of: Optional[Dict[str, int]] = None) -> List[str]:
+    """Hosts in the order they are read: by `rank` (private), then by rows, then by name. When the run's time runs
+    out, the quietest are the ones left "not_read"."""
+    rank, rows_of = rank or {}, rows_of or {}
+    return sorted(pay_to, key=lambda h: (-rank.get(h, 0), -rows_of.get(h, 0), h))
+
+
 def passing(error: BaseException) -> bool:
-    """Whether an RPC's failure is the kind that passes: too many calls, a gateway or server error, a timeout or a
-    dropped connection. A refusal (400, 401, 403, 404) is not, nor is an answer the RPC gave (those are ValueErrors,
-    and a range it refuses is read again in halves)."""
+    """Whether an RPC's failure is the kind that passes: too many calls, a gateway or server error, a timeout, a
+    dropped connection, or no JSON-RPC answer at all (an HTML error page). A refusal (400, 401, 403, 404) is not, nor
+    is an answer the RPC gave (those are ValueErrors, and a range it refuses is read again in halves)."""
     import http.client
-    import socket
     import urllib.error
 
     if isinstance(error, urllib.error.HTTPError):
         return error.code in PASSING
-    return isinstance(error, (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError,
-                              http.client.HTTPException))
+    return isinstance(error, (OSError, http.client.HTTPException, TransportError))
 
 
 class ChainReader:
     """USDC Transfers into many addresses at once, over a Base RPC, in block chunks the RPC accepts.
 
-    On 30 Nov 2026 one 502 Bad Gateway from the RPC lost the week's signs (the best-buy page then had none), so a
-    call that fails in passing is tried again, TRIES times in all, BACKOFF seconds apart and doubling."""
+    `rpc` is one URL or several, in order of preference. On 30 Nov 2026 a single 502 from the one RPC lost the week's
+    signs (the best-buy page then had none). So a call that fails in passing (`passing`) is tried again, `tries` times
+    in all, `backoff` seconds apart and doubling, then on the next RPC; a refusal goes to the next RPC at once. The
+    first RPC that answers is kept for the calls after it. When none answers, the last failure is raised (a
+    TransportError when what came back was not JSON-RPC). A JSON-RPC error (a range it refuses, say) is the caller's."""
 
-    def __init__(self, rpc: str, post: Callable[[str, bytes], bytes], chunk: int = CHUNK,
+    def __init__(self, rpc: Union[str, Sequence[str]], post: Callable[[str, bytes], bytes], chunk: int = CHUNK,
                  pause: float = 0.05, sleep: Callable[[float], None] = time.sleep, tries: int = TRIES,
                  backoff: float = BACKOFF):
-        self.rpc, self.post, self.chunk, self.pause, self.sleep = rpc, post, chunk, pause, sleep
+        rpcs = [rpc] if isinstance(rpc, str) else [r for r in rpc if r]
+        if not rpcs:
+            raise ValueError("no RPC to read the chain from")
+        self.rpcs, self.rpc = rpcs, rpcs[0]
+        self.post, self.chunk, self.pause, self.sleep = post, chunk, pause, sleep
         self.tries, self.backoff = max(1, tries), backoff
+        self.ceiling, self.streak, self.good = max(chunk, MAX_CHUNK), 0, 0
 
-    def _call(self, method: str, params: list) -> Any:
-        for attempt in range(self.tries):
-            try:
-                return _rpc(self.rpc, method, params, self.post)
-            except Exception as error:      # noqa: BLE001 (only a failure in passing is tried again)
-                if attempt + 1 >= self.tries or not passing(error):
-                    raise
-                self.sleep(self.backoff * 2 ** attempt)
+    def call(self, method: str, params: list) -> Any:
+        start = self.rpcs.index(self.rpc)
+        last: Optional[BaseException] = None
+        for url in self.rpcs[start:] + self.rpcs[:start]:
+            for attempt in range(self.tries):
+                try:
+                    raw = self.post(url, json.dumps({"jsonrpc": "2.0", "id": 1, "method": method,
+                                                     "params": params}).encode())
+                    try:
+                        answer = json.loads(raw)
+                    except ValueError as e:          # JSONDecodeError, UnicodeDecodeError: an HTML page, say
+                        raise TransportError("not a JSON-RPC answer") from e
+                    if not isinstance(answer, dict):
+                        raise TransportError("not a JSON-RPC answer")
+                except Exception as e:              # noqa: BLE001 (only a failure in passing is tried again)
+                    last = e
+                    if not passing(e):
+                        break                       # a refusal: the next RPC, without waiting
+                    if attempt + 1 < self.tries:
+                        self.sleep(min(self.backoff * 2 ** attempt, 60.0))
+                    continue
+                self.rpc = url
+                if answer.get("error"):
+                    raise ValueError(str(answer["error"])[:200])
+                return answer.get("result")
+        if last is not None and not isinstance(last, TransportError):
+            raise last
+        raise TransportError(f"no RPC answered {method} ({type(last).__name__ if last else 'nothing tried'})")
+
+    _call = call
 
     def head(self) -> int:
-        return int(self._call("eth_blockNumber", []), 16)
+        return int(self.call("eth_blockNumber", []), 16)
 
     def logs(self, addresses: List[str], start: int, end: int) -> List[Dict[str, Any]]:
         out, block = [], start
         while block <= end:
             stop = min(block + self.chunk - 1, end)
             try:
-                found = self._call("eth_getLogs", [{
+                found = self.call("eth_getLogs", [{
                     "address": BASE_USDC, "fromBlock": hex(block), "toBlock": hex(stop),
                     "topics": [TRANSFER_TOPIC, None, [_topic(a) for a in addresses]]}])
             except ValueError:
                 if self.chunk <= MIN_CHUNK:
                     raise
-                self.chunk = max(MIN_CHUNK, self.chunk // 2)     # a refused range: half of it, and on
+                # A refused range: half of it, and on. Until 3 Dec 2026 the halved range stayed for every later
+                # call; now it grows back after GROW_AFTER answers in a row, never past the largest range that was
+                # answered once a larger one has been refused (a refused range is not asked again and again).
+                asked = stop - block + 1
+                self.ceiling = max(MIN_CHUNK, min(self.ceiling, self.good if 0 < self.good < asked else asked - 1))
+                self.chunk = max(MIN_CHUNK, min(self.ceiling, asked // 2))
+                self.streak = 0
                 continue
             out.extend(found or [])
+            self.good = max(self.good, stop - block + 1)
             block = stop + 1
+            self.streak += 1
+            if self.streak >= GROW_AFTER and self.chunk < self.ceiling:
+                self.chunk, self.streak = min(self.ceiling, self.chunk * 2), 0
             if self.pause:
                 self.sleep(self.pause)
         return out
+
+
+class TransportError(Exception):
+    """No JSON-RPC answer from any RPC given, after every try."""
 
 
 def read(reader: ChainReader, addresses: List[str], start: int, end: int, *, deadline: Optional[float] = None,
@@ -248,7 +302,16 @@ def build(sheet: Dict[str, Any], reader: ChainReader, *, rank: Optional[Dict[str
     pay_to, shared = targets(sheet, rank, max_hosts)
     end = reader.head() - FINALITY
     start = end - days * BLOCKS_PER_DAY + 1
-    readable = sorted({a for addresses in pay_to.values() for a in addresses} - shared)
+    # The busiest sellers' addresses first, so that a run out of time leaves the quietest unread.
+    rows_of: Dict[str, int] = defaultdict(int)
+    for r in sheet.get("rows") or []:
+        rows_of[r.get("host")] += 1
+    readable, seen = [], set(shared)
+    for host in busiest_first(pay_to, rank, rows_of):
+        for a in pay_to[host]:
+            if a not in seen:
+                seen.add(a)
+                readable.append(a)
     deadline = clock() + budget_seconds if budget_seconds else None
     rows, done, busy = read(reader, readable, start, end, deadline=deadline, clock=clock)
     hosts, counted_rows = [], {}

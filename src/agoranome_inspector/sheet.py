@@ -96,7 +96,8 @@ def root(sheet: Dict[str, Any]) -> Optional[str]:
 
 def build(sheet_id: str, listings: List[Dict[str, Any]], seen: Dict[str, Optional[Dict[str, Any]]], *,
           index: Dict[str, Any], probe: Dict[str, Any], publish_index_counts: bool = False,
-          min_payers: int = REAL_DEMAND_PAYERS, market: str = MARKET, rule: str = CURRENT) -> Dict[str, Any]:
+          min_payers: int = REAL_DEMAND_PAYERS, market: str = MARKET, rule: str = CURRENT,
+          categories_rule: Optional[str] = None) -> Dict[str, Any]:
     """A sheet from the selected listings and what each answered (`seen`, keyed by resource; a listing missing
     from it was not asked in this run)."""
     rows = sorted((row(x, seen.get(x["resource"]), publish_index_counts=publish_index_counts, rule=rule)
@@ -118,6 +119,9 @@ def build(sheet_id: str, listings: List[Dict[str, Any]], seen: Dict[str, Optiona
             "index_complete": bool(index.get("complete")),
             "index_digest": index.get("digest"),
             "index_counts_published": publish_index_counts,
+            **({"left": index["left"]} if isinstance(index.get("left"), dict) else {}),
+            # The rule that filed each row's kind of job (categories.py); a sheet without it was filed by cat-1.
+            **({"categories": categories_rule} if categories_rule else {}),
         },
         "probe": probe,
         "rows": rows,

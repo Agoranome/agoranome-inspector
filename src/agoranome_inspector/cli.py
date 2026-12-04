@@ -203,10 +203,10 @@ def cmd_keygen(args) -> int:
 
 
 def _settings(args):
-    from agoranome_inspector.measure import Settings
+    from agoranome_inspector.measure import SAMPLE, Settings
 
     return Settings(concurrency=args.concurrency, per_host=args.per_host, budget_seconds=args.budget,
-                    min_payers=args.min_payers)
+                    min_payers=args.min_payers, sample=getattr(args, "sample", SAMPLE))
 
 
 def cmd_measure(args) -> int:
@@ -221,8 +221,10 @@ def cmd_measure(args) -> int:
 def _sheet_from_run(found: dict, publish_index_counts: bool) -> dict:
     from agoranome_inspector import sheet as sheet_lib
 
+    # A run file made before cat-2 names no rule, and its listings were filed by cat-1.
     return sheet_lib.build(found["id"], found["listings"], found["seen"],
-                           index=found["index"], probe=found["probe"], publish_index_counts=publish_index_counts)
+                           index=found["index"], probe=found["probe"], publish_index_counts=publish_index_counts,
+                           categories_rule=found.get("categories"))
 
 
 def cmd_sheet(args) -> int:
@@ -244,6 +246,92 @@ def cmd_publish(args) -> int:
     return 0
 
 
+def _publish_sample(site_dir: str, found: dict, sheet_entry: dict, signer) -> None:
+    """The week's sample below the bar (sample.py), signed apart after the sheet. A sample that fails is left out
+    with a warning: the sheet stands without it."""
+    from agoranome_inspector import sample as sample_lib
+    from agoranome_inspector.book import Book
+    from agoranome_inspector.publish import BOOK, write_head, write_index
+
+    site = Path(site_dir)
+    book = Book(str(site / BOOK))
+    try:
+        built = sample_lib.build(found)
+        if built is None:
+            return
+        entry = sample_lib.publish(site, book, built, sheet_entry, signer)
+    except (OSError, ValueError, KeyError, RuntimeError) as e:
+        print(f"::warning title=Sample not published::the sample below the bar was left out: "
+              f"{type(e).__name__}: {e}"[:400], file=sys.stderr)
+        return
+    write_index(site, book)
+    write_head(site, book)
+    print(json.dumps({"sample": entry["body"]["id"], "drawn": entry["body"]["drawn"], "pool": entry["body"]["pool"],
+                      "summary": entry["body"]["summary"]["answer"]}))
+
+
+def cmd_archive_plan(args) -> int:
+    """Copy the sheet files older than the kept weeks into folders by release, for the workflow to upload
+    (archive.py). Nothing leaves the site here."""
+    from agoranome_inspector import archive
+
+    found = archive.plan(Path(args.site), Path(args.out), args.keep_weeks)
+    print(json.dumps({"due": len(found["files"]), "tags": found["tags"], "skipped": found["skipped"]}))
+    return 0
+
+
+def cmd_archive_apply(args) -> int:
+    """Read each uploaded asset back; only a file whose asset matches the book leaves the site and is named in
+    archive.json. Then the pages and machine files are written again so their links follow (archive.py)."""
+    from agoranome_inspector import archive
+    from agoranome_inspector.book import Book
+    from agoranome_inspector.publish import BOOK, write_index
+    from agoranome_inspector.verify import http_get
+
+    site = Path(args.site)
+    planned = json.loads(Path(args.plan).read_text(encoding="utf-8"))
+    out = archive.apply(site, planned, args.url_base, http_get)
+    if out["moved"]:
+        write_index(site, Book(str(site / BOOK)))
+    print(json.dumps(out))
+    return 0 if not out["kept"] else 1
+
+
+def cmd_published(args) -> int:
+    """Exit 0 when the book holds a sheet of the market signed within the last hours, else 1. The weekly run is
+    started by the Lab's Cloud Scheduler and by GitHub's own schedule as a back-up, which often comes hours later:
+    the second start finds the week's sheet and runs nothing (S12)."""
+    from datetime import datetime, timedelta, timezone
+
+    from agoranome_inspector import sheet as sheet_lib
+    from agoranome_inspector.book import Book, entries_of
+    from agoranome_inspector.publish import BOOK
+
+    site = Path(args.site)
+    if not (site / BOOK).exists():
+        return 1
+    now = (datetime.fromisoformat(args.now.replace("Z", "+00:00")) if args.now
+           else datetime.now(timezone.utc))
+    since = now - timedelta(hours=args.within_hours)
+    for e in reversed(entries_of("sheet", Book(str(site / BOOK)).entries())):
+        if sheet_lib.market_of(e["body"]) != args.market:
+            continue
+        signed = datetime.fromisoformat(str(e.get("time")).replace("Z", "+00:00"))
+        if signed >= since:
+            print(json.dumps({"market": args.market, "sheet": e["body"].get("id"), "signed": e.get("time")}))
+            return 0
+        break
+    return 1
+
+
+def cmd_hub_stage(args) -> int:
+    """The folder the weekly run uploads to the Hugging Face dataset (hub.py)."""
+    from agoranome_inspector import hub
+
+    print(json.dumps(hub.stage(Path(args.site), Path(args.out))))
+    return 0
+
+
 def cmd_run(args) -> int:
     from agoranome_inspector import sheet as sheet_lib
     from agoranome_inspector.checks import before_signing
@@ -260,7 +348,7 @@ def cmd_run(args) -> int:
         (private / f"run-{found['id']}.json").write_text(json.dumps(found))
         built = mpp.build(found)
     else:
-        found = run(args.id, settings=_settings(args))
+        found = run(args.id, settings=_settings(args), previous=previous_sheet(args.site, "x402"))
         (private / f"run-{found['id']}.json").write_text(json.dumps(found))
         built = _sheet_from_run(found, args.publish_index_counts)
     reasons = before_signing(built, previous_sheet(args.site, sheet_lib.market_of(built)))
@@ -276,6 +364,8 @@ def cmd_run(args) -> int:
     if reasons:
         note(args.site, signer, "Published past the check before signing, by the operator's choice: "
              + "; ".join(reasons) + ".", refs={"sheet": built["id"]})
+    if found.get("sample"):
+        _publish_sample(args.site, found, out["sheet"], signer)
     print(json.dumps({"summary": built["summary"], "head": out["head"],
                       "pick_rows": out["pick"]["body"]["rows"] if out.get("pick") else None}))
     return 0
@@ -485,7 +575,7 @@ def cmd_signs(args) -> int:
     if run_file and run_file.exists():     # the index's payer counts: they order the reading, never published
         for x in json.loads(run_file.read_text()).get("listings") or []:
             rank[x.get("host")] = max(rank.get(x.get("host"), 0), float(x.get("payers_30d") or 0))
-    reader = signs.ChainReader(args.rpc, pledge.http_post)
+    reader = signs.ChainReader([r.strip() for r in args.rpc if r and r.strip()], pledge.http_post)
     found = signs.build(sheet, reader, rank=rank, days=args.days, max_hosts=args.max_hosts,
                         budget_seconds=args.budget_seconds)
     file = f"signs/{sheet['id']}.json"
@@ -706,7 +796,20 @@ def cmd_weekly_note(args) -> int:
 
     path = weekly_note(args.site)
     print(f"weekly note: {path}" if path else "weekly note: none this week")
+    if path:
+        _rewrite_index(args.site)       # the page links the newest note
     return 0
+
+
+def _rewrite_index(site_dir: str) -> None:
+    """The page again, from the book as it stands: for files published beside the book (notes, buyer tests,
+    studies) that the page links. The book is not touched."""
+    from agoranome_inspector.book import Book
+    from agoranome_inspector.publish import BOOK, write_index
+
+    site = Path(site_dir)
+    if (site / BOOK).exists():
+        write_index(site, Book(str(site / BOOK)))
 
 
 def cmd_buyer_test(args) -> int:
@@ -729,6 +832,7 @@ def cmd_buyer_test(args) -> int:
         print("buyer test: none this week")
         return 0
     print(f"buyer test: {path} " + json.dumps(json.loads(path.read_text())["counts"], sort_keys=True))
+    _rewrite_index(args.site)
     return 0
 
 
@@ -864,6 +968,8 @@ def parser() -> argparse.ArgumentParser:
         sp.add_argument("--per-host", type=int, default=100)
         sp.add_argument("--budget", type=float, default=3 * 3600, help="seconds for the whole run")
         sp.add_argument("--min-payers", type=int, default=3)
+        sp.add_argument("--sample", type=int, default=300, help="x402: listings under the bar drawn at random, "
+                        "asked the same way and signed apart from the sheet (default 300; 0 for none)")
 
     m = sub.add_parser("measure", help="read the index and ask every listing with real demand")
     m.add_argument("--out", required=True)
@@ -957,13 +1063,42 @@ def parser() -> argparse.ArgumentParser:
     cl.add_argument("--key-file")
     cl.set_defaults(func=cmd_close)
 
+    ap = sub.add_parser("archive-plan", help="copy sheet files older than the kept weeks, by release, to upload")
+    ap.add_argument("site")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--keep-weeks", type=int, default=12)
+    ap.set_defaults(func=cmd_archive_plan)
+
+    aa = sub.add_parser("archive-apply", help="read the uploaded assets back, then move the files off the site")
+    aa.add_argument("site")
+    aa.add_argument("--plan", required=True)
+    aa.add_argument("--url-base", required=True,
+                    help="https://github.com/<owner>/<repo>/releases/download")
+    aa.set_defaults(func=cmd_archive_apply)
+
+    pb = sub.add_parser("published", help="exit 0 when a sheet of the market was signed within the last hours")
+    pb.add_argument("site")
+    pb.add_argument("--market", required=True)
+    pb.add_argument("--within-hours", type=float, default=72.0)
+    pb.add_argument("--now", help=argparse.SUPPRESS)
+    pb.set_defaults(func=cmd_published)
+
+    hs = sub.add_parser("hub-stage", help="the folder the weekly run uploads to its Hugging Face dataset")
+    hs.add_argument("site")
+    hs.add_argument("--out", required=True)
+    hs.set_defaults(func=cmd_hub_stage)
+
     sg = sub.add_parser("signs", help="delivery signs from the chain: payers and repeat payers of each x402 seller")
     sg.add_argument("site")
-    sg.add_argument("--rpc", required=True, help="a Base RPC URL that answers eth_getLogs")
+    sg.add_argument("--rpc", required=True, action="append",
+                    help="a Base RPC URL that answers eth_getLogs; give it again for a second RPC, tried when the "
+                         "first gives no answer")
     sg.add_argument("--private", help="the private run directory (its index counts order the reading only)")
     sg.add_argument("--days", type=int, default=30)
-    sg.add_argument("--max-hosts", type=int, default=500)
-    sg.add_argument("--budget-seconds", type=float, default=2400)
+    sg.add_argument("--max-hosts", type=int, default=0, help="read at most this many sellers, busiest first "
+                    "(default 0: every seller on the sheet)")
+    sg.add_argument("--budget-seconds", type=float, default=5400, help="stop reading after this long; sellers not "
+                    "reached are \"not_read\" and the file says it is incomplete (default 90 minutes)")
     sg.add_argument("--key-file")
     sg.set_defaults(func=cmd_signs)
 

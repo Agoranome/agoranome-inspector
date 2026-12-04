@@ -33,13 +33,16 @@ Nothing published holds a secret or the index's demand counts (unless the sheet 
 
 import html
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from agoranome_inspector import archive
 from agoranome_inspector import changes as changes_lib
 from agoranome_inspector import charts
 from agoranome_inspector import links as links_lib
+from agoranome_inspector import machine
 from agoranome_inspector import pick as pick_lib
 from agoranome_inspector import restate as restate_lib
 from agoranome_inspector import sheet as sheet_lib
@@ -72,8 +75,9 @@ def write_head(site: Path, book: Book) -> Dict[str, Any]:
 
 
 def load_sheet(site: Path, entry: Dict[str, Any]) -> Dict[str, Any]:
-    """A sheet the book already holds, read from the site after its hash is checked against the book."""
-    data = (site / entry["body"]["file"]).read_bytes()
+    """A sheet the book already holds, read from the site (or its release asset, once moved: archive.py) after its
+    hash is checked against the book."""
+    data = archive.read_site(site, entry["body"]["file"])
     if sha256_hex(data) != entry["body"]["sha256"]:
         raise RuntimeError(f"{entry['body']['file']} on disk does not match the book")
     return json.loads(data)
@@ -280,6 +284,52 @@ def _changes_line(entries: List[Dict[str, Any]], body: Dict[str, Any]) -> str:
             f"<a href=\"{e(log['body']['file'])}\">Every change, listing by listing</a>.</p>\n")
 
 
+def _coverage_line(cover: Optional[Dict[str, Any]]) -> str:
+    """How much of its index a sheet covers, and where the listings that left it went (S6, 3 Dec 2026)."""
+    if not cover:
+        return ""
+    e = html.escape
+    where = "Coinbase's index" if "coinbase" in str(cover.get("index") or "") else "the index"
+    text = (f"<strong>{cover['rows']:,}</strong> of the {cover['index_listings']:,} listings in {e(where)} "
+            f"({e(cover['share'])}) had {cover['min_payers_30d']} or more payers in 30 days. Only they are on the "
+            "sheet.")
+    left = cover.get("left") or {}
+    if left.get("left"):
+        text += (f" Of the {left['left']:,} that left the sheet since {e(str(left.get('since')))}: "
+                 f"{e(machine.left_words(left))}.")
+    return f"<p>{text}</p>\n"
+
+
+def _sample_section(entries: List[Dict[str, Any]]) -> str:
+    """The newest sample below the bar (sample.py, S7): its own section, never in a figure above it."""
+    from agoranome_inspector import sample as sample_lib
+
+    found = entries_of("sample", entries)
+    if not found:
+        return ""
+    e = html.escape
+    b = found[-1]["body"]
+    return (f"<h2>Below the bar: a sample</h2>\n<p>With sheet {e(b['of']['id'])}: "
+            f"{e(sample_lib.line(b))} They are signed apart, in <a href=\"{e(b['file'])}\">{e(b['file'])}</a> "
+            f"(<a href=\"{e(b['csv']['file'])}\">CSV</a>), and are in no figure, chart, pick table or best buy on "
+            "this page. The draw is by the SHA-256 of the run's id and each listing, so no seller can place itself "
+            "in it.</p>\n")
+
+
+def _programs_section(index: Optional[Dict[str, Any]]) -> str:
+    """Where a program starts: the front door, and one seller's rows with their proofs."""
+    if not index:
+        return ""
+    e = html.escape
+    folders = ", ".join(f"<code>{e(item['rows_by_host']['file'])}</code>" for item in index["markets"].values())
+    return ("<h2>For programs</h2>\n<p><a href=\"index.json\">index.json</a> names the newest sheet of each market "
+            "with its files, hashes, Merkle root and book entry, and where every other file is; "
+            "<a href=\"llms.txt\">llms.txt</a> says the same in words. One seller's rows on the newest sheet, each "
+            f"with its Merkle proof and the signed entries that prove it, are at {folders}: a record that "
+            "<code>agoranome-inspector verify-record</code> checks alone. Each sheet is also described as a "
+            "<a href=\"https://mlcommons.org/croissant/\">Croissant</a> dataset in <code>croissant/</code>.</p>\n")
+
+
 def _market_section(body: Dict[str, Any], changes: str = "") -> str:
     e = html.escape
     s = body["summary"]
@@ -327,11 +377,66 @@ address other than the listed one; {price.get('varies', 0) + pay_to.get('varies'
 asks and are not held against anyone. A difference from the listing can mean the listing is out of date.
 {s.get('fair_offer', 0):,} carried a Fair Offer block.</p>
 """
+    asked_line = ""
+    not_asked = s.get("answer", {}).get("not_asked", 0)
+    if not_asked:
+        asked = s.get("rows", 0) - not_asked
+        rotation = ((body.get("probe") or {}).get("rotation") or {}).get("hosts") or {}
+        turn = (f" A host with more than {body['probe']['per_host']:,} listings is asked a different "
+                f"{body['probe']['per_host']:,} of them each week, so every listing is asked in turn "
+                f"({len(rotation):,} such {'host' if len(rotation) == 1 else 'hosts'} this run)."
+                if rotation else "")
+        asked_line = (f"<p>Of the {asked:,} listings asked in this run, {payable:,} "
+                      f"({_share(payable, asked)}) gave an offer an agent can pay; {not_asked:,} were not reached."
+                      f"{turn}</p>\n")
     return f"""<h2>{e(name)}: sheet {e(body['id'])}</h2>
 <p>{e(who)}, asked without paying (twice when an answer differs from the listing) and judged by the published rule
 <code>{e(body['rule'])}</code>. {s.get("rows", 0):,} listings from {s.get("hosts", 0):,} sellers. What they answered:</p>
 {note}<ul>{answers}</ul>
-{detail}{changes}"""
+{asked_line}{detail}{changes}"""
+
+
+def _share(part: int, whole: int) -> str:
+    return f"{100 * part / whole:.1f}%" if whole else "0%"
+
+
+def _dated(path: Path) -> str:
+    found = re.search(r"\d{4}-\d{2}-\d{2}", path.name)
+    return found.group(0) if found else ""
+
+
+def _beside_section(site: Path) -> str:
+    """Links to what is published beside the book, never in it: the week's note, the buyer test of Agoranome's own
+    listings and the verdict studies. Each was on the site and linked from nowhere until 3 Dec 2026."""
+    e = html.escape
+    links = []
+    notes = sorted(site.glob("notes/*.md"), key=lambda p: (_dated(p), p.name))
+    if notes:
+        links.append(f"<a href=\"notes/{e(notes[-1].name)}\">the note on the week of {e(_dated(notes[-1]))}</a>, "
+                     f"written by a model from the signed counts, every number in it checked by code against them")
+    tests = sorted(site.glob("buyer-test/*.json"), key=lambda p: (_dated(p), p.name))
+    if tests:
+        links.append(f"<a href=\"buyer-test/{e(tests[-1].name)}\">the buyer test of {e(_dated(tests[-1]))}</a>, a "
+                     f"buying model's read of Agoranome's own listings, with the fair pick run on its jobs")
+    studies = sorted(site.glob("studies/*.json"), key=lambda p: (_dated(p), p.name))
+    if studies:
+        named = ", ".join(f"<a href=\"studies/{e(p.name)}\">{e(_dated(p) or p.stem)}</a>" for p in studies)
+        links.append(f"the verdict {'study' if len(studies) == 1 else 'studies'} ({named}): whether a verdict on "
+                     f"the sheet moves a buying model")
+    if not links:
+        return ""
+    return (f"<h2>Beside the book</h2><p>Published here but never signed into the book, and never part of a "
+            f"verdict: {'; '.join(links)}.</p>\n")
+
+
+def _own_books_section(inner: str) -> str:
+    """The pledge, the accounts and the gates under one heading, after the market: Agoranome's own figures, kept in
+    the same book so anyone can check them, and no part of any seller's row."""
+    if not inner:
+        return ""
+    return ("<h2>Agoranome's own books</h2><p>What Agoranome itself earned, owes its pledge and stands at against "
+            "its plan, kept in the same signed book as the sheets so anyone can check them. None of it is part of "
+            "any seller's row.</p>\n" + inner.replace("<h2>", "<h3>").replace("</h2>", "</h3>"))
 
 
 def write_pledge(site: Path, book: Book) -> Optional[Dict[str, Any]]:
@@ -472,6 +577,11 @@ def _pledge_section(entries) -> str:
             f"<th>Transfers</th></tr>{rows}</table>\n")
 
 
+def _newest_x402_sheet_id(entries) -> Optional[str]:
+    found = [x for x in entries_of("sheet", entries) if sheet_lib.market_of(x["body"]) == "x402"]
+    return str(found[-1]["body"]["id"]) if found else None
+
+
 def _bestbuy_section(entries) -> str:
     found = entries_of("bestbuy", entries)
     if not found:
@@ -479,10 +589,18 @@ def _bestbuy_section(entries) -> str:
     s = found[-1]["body"]["summary"]
     signs = entries_of("signs", entries)
     signed = ""
+    # Name the sheet the signs were read for, never "this week": on 30 Nov 2026 the chain could not be read, and the
+    # page went on calling 23 Nov's signs this week's while every best-buy list said none had been read.
+    newest = _newest_x402_sheet_id(entries)
     if signs:
         t = signs[-1]["body"]["totals"]
-        signed = (f" Delivery signs from the chain this week: {t['counted']:,} x402 sellers counted, "
-                  f"{t['with_repeat_payers']:,} with buyers who came back (rule <code>signs-1</code>).")
+        for_sheet = str((signs[-1]["body"].get("sheet") or {}).get("id") or "")
+        signed = (f" Delivery signs from the chain, read for sheet {html.escape(for_sheet)}: {t['counted']:,} x402 "
+                  f"sellers counted, {t['with_repeat_payers']:,} with buyers who came back (rule "
+                  f"<code>signs-1</code>).")
+        if newest and for_sheet != newest:
+            signed += (f" None were read for the newest sheet, {html.escape(newest)}, so its best buys show no "
+                       f"signs.")
     return (f"<h2>Best buys</h2><p>One list per kind of job, {s['listings']:,} endpoints in {s['categories']} kinds, "
             f"with the real price and the delivery signs side by side.{signed} "
             f"<a href=\"best-buy/index.html\">The best-buy sheets</a>.</p>\n")
@@ -499,8 +617,10 @@ def _trigger_section(entries) -> str:
     standing = (f"<strong>met</strong>, first in the signs for sheet {e(str(first.get('sheet')))}" if first and b["met"]
                 else f"met in the signs for sheet {e(str(first.get('sheet')))}, under the bar this week" if first
                 else "<strong>not met</strong>")
-    floor = "" if b.get("complete") else " Not every seller could be read this week, so the count is a floor."
-    return (f"<h2>The market count</h2><p>{e(b['text'])} This week: <strong>{b['hosts']:,}</strong> of "
+    floor = "" if b.get("complete") else " Not every seller could be read, so the count is a floor."
+    signs_sheet = str((b.get("signs") or {}).get("sheet") or "")
+    when = f"In the signs read for sheet {e(signs_sheet)}" if signs_sheet else "In the newest signs"
+    return (f"<h2>The market count</h2><p>{e(b['text'])} {when}: <strong>{b['hosts']:,}</strong> of "
             f"{b['hosts_needed']:,} hosts ({b['sellers']:,} sellers), out of {b['counted']:,} counted. The bar is "
             f"{standing}.{floor} Rule <code>{e(b['rule'])}</code>, decided {e(b['decided'])}; anyone can count it "
             f"again from <a href=\"{e(b['signs']['file'])}\">the signs file</a>.</p>\n")
@@ -528,14 +648,19 @@ def _gates_section(entries) -> str:
     e = html.escape
     names = {"outside_use": "Outside use", "data_goods": "Data goods", "earned": "Earned money (the lab's receipts)",
              "ask_test": "Ask test"}
+    # The money line is completed from the accounts as they stand now, not as they stood when the lab's page last
+    # changed: a month closed by the accounts workflow shows the day it closes (on 3 Dec 2026 the page still named
+    # October, closed in the gates entry of 16 Nov, though November had closed on 2 Dec). Both come from signed
+    # entries, so anyone gets the same line from the book.
+    month = gates_lib.earned_month(entries) or s.get("earned_month")
+    money_now = gates_lib.money_status(s["gates"]["earned"]["status"], month) if month else s["money"]
     rows = "".join(f"<tr><td>{names[i]}</td><td>{e(g['status'])}</td><td>{e(g['by'] or '')}</td></tr>"
                    for i, g in s["gates"].items())
-    month = s.get("earned_month")
     money = (f" The newest closed month, {e(month['period'])}, earned {pledge_lib.usd(month['earned_atomic'])} from "
              f"every source counted as earned, against a bar of {pledge_lib.usd(month['bar_atomic'])}."
              if month else "")
-    return (f"<h2>Gates</h2><p>The plan's stop rules, read from the lab on {e(str(s.get('as_of') or ''))} and "
-            f"completed from the accounts. The money gate stands at <strong>{e(s['money'])}</strong>.{money} "
+    return (f"<h2>Gates</h2><p>The plan's stop rules as the lab's page of {e(str(s.get('as_of') or ''))} states "
+            f"them, completed from the accounts. The money gate stands at <strong>{e(money_now)}</strong>.{money} "
             f"A grant never passes it. <a href=\"{GATES}\">The reading</a>.</p>"
             f"<table><thead><tr><th>Gate</th><th>Status</th><th>By</th></tr></thead><tbody>{rows}</tbody></table>\n")
 
@@ -604,7 +729,12 @@ def write_index(site: Path, book: Book) -> None:
     newest: Dict[str, Dict[str, Any]] = {}
     for x in sheets:
         newest[sheet_lib.market_of(x["body"])] = x
-    sections = "".join(_market_section(x["body"], _changes_line(entries, x["body"]))
+    best_buys = bool(entries_of("bestbuy", entries))
+    # The files programs read (machine.py): index.json, llms.txt, robots.txt, sitemap.xml, croissant/ and rows/.
+    index = machine.write_all(site, entries, lambda x: load_sheet(site, x), best_buys)
+    cover = {m: item.get("coverage") for m, item in ((index or {}).get("markets") or {}).items()}
+    sections = "".join(_market_section(x["body"], _coverage_line(cover.get(sheet_lib.market_of(x["body"])))
+                                       + _changes_line(entries, x["body"]))
                        for x in sorted(newest.values(), key=lambda x: -x["seq"]))
     glance = _charts(site, sheets, newest)
     link_entries = entries_of("links", entries)
@@ -616,13 +746,16 @@ def write_index(site: Path, book: Book) -> None:
                      f"{links_lib.PLATFORM_HOSTS} hosts share are a platform's and link nobody. A link is a fact "
                      f"beside the rows, never a verdict: <a href=\"{e(link_entries[-1]['body']['file'])}\">the "
                      f"links and their evidence</a>.</p>\n")
+    sections += _sample_section(entries)
     sections += (_pick_section(entries) + _bestbuy_section(entries) + _trigger_section(entries)
-                 + _shelf_section(entries) + _disputes_section(entries) + _pledge_section(entries)
-                 + _accounts_section(entries) + _gates_section(entries))
+                 + _shelf_section(entries) + _disputes_section(entries) + _beside_section(site))
+    own = _own_books_section(_pledge_section(entries) + _accounts_section(entries) + _gates_section(entries))
+    gone = archive.moved(site)      # files older than twelve weeks, now release assets (archive.py)
+    at = lambda rel: archive.href(gone, rel)   # noqa: E731
     rows = "".join(
         f"<tr><td>{e(sheet_lib.market_of(x['body']))}</td><td>{e(x['body']['id'])}</td><td>{x['body']['rows']:,}</td>"
-        f"<td><a href=\"{e(x['body']['file'])}\">JSON</a> · <a href=\"{e(x['body']['csv']['file'])}\">CSV</a>"
-        + (f" · <a href=\"{e(x['body']['restated']['file'])}\">restated under "
+        f"<td><a href=\"{e(at(x['body']['file']))}\">JSON</a> · <a href=\"{e(at(x['body']['csv']['file']))}\">CSV</a>"
+        + (f" · <a href=\"{e(at(x['body']['restated']['file']))}\">restated under "
            f"{e(x['body']['restated']['rule']['to'])}</a>" if x['body'].get('restated') else "") + "</td>"
         f"<td><code>{e(x['body']['root'] or '')}</code></td></tr>" for x in reversed(sheets))
     body = f"""<p class="eyebrow">Agoranome inspector</p>
@@ -631,15 +764,17 @@ def write_index(site: Path, book: Book) -> None:
 rule. Free, under {e(LICENCE)}. Every figure here is signed in the open book.</p>
 {glance}{sections}<h2>Every sheet</h2>
 <table><tr><th>Market</th><th>Sheet</th><th>Rows</th><th>Files</th><th>Merkle root</th></tr>{rows}</table>
-<h2>The open book</h2>
+{_programs_section(index)}{own}<h2>The open book</h2>
 <p>Every figure above is an entry in <a href="book.jsonl">the book</a> ({len(entries):,} entries), signed with the key
 <code>{e(entries[0]['body']['key']['kid'])}</code>. The newest entry is
 <code>{e(str(entries[-1]['seq']))}:{e(entries[-1]['hash'])}</code>.</p>"""
     # agoranome.com's theme around the same content (Shariar 2026-11-11: "this should be theme, to match rest of the
     # website"); style.css and mark.svg are written beside the page.
     theme.write_assets(site)
-    page = theme.page("Agoranome: the open sheet of machine payment offers", body,
-                      best_buys=bool(entries_of("bestbuy", entries)))
+    head = (machine.dataset_jsonld(index) + "\n"
+            '<link rel="alternate" type="application/json" href="index.json" title="The open sheet for programs">\n'
+            if index else "")
+    page = theme.page("Agoranome: the open sheet of machine payment offers", body, best_buys=best_buys, head=head)
     (site / "index.html").write_text(page, encoding="utf-8")
 
 

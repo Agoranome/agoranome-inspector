@@ -50,7 +50,7 @@ from agoranome_inspector.rules import RULES
 
 MAX_BYTES = 256 * 1024 * 1024
 SAFE_PATH = re.compile(
-    r"^(sheets|changes|links|picks|signs|best-buy|disputes|restatements)/[A-Za-z0-9._-]+\.(json|csv)$")
+    r"^(sheets|changes|links|picks|signs|best-buy|disputes|restatements|samples)/[A-Za-z0-9._-]+\.(json|csv)$")
 
 
 def http_get(url: str, timeout: float = 60.0) -> bytes:
@@ -64,12 +64,16 @@ def http_get(url: str, timeout: float = 60.0) -> bytes:
 
 
 def opener(source: str, get: Callable[[str], bytes] = http_get) -> Callable[[str], bytes]:
-    """Read a published file by its path in the site, from a URL or a local directory."""
+    """Read a published file by its path in the site, from a URL or a local directory. A file older than twelve
+    weeks may have moved to a release asset: archive.json says where, and the bytes are checked against the book
+    like any others (archive.py)."""
+    from agoranome_inspector import archive
+
     if source.startswith(("https://", "http://")):
         base = source.rstrip("/") + "/"
-        return lambda rel: get(urljoin(base, rel))
+        return archive.follow(lambda rel: get(urljoin(base, rel)), get)
     root = Path(source)
-    return lambda rel: (root / rel).read_bytes()
+    return archive.follow(lambda rel: (root / rel).read_bytes(), get)
 
 
 def _safe(rel: str) -> str:
@@ -178,6 +182,21 @@ def check_sheet(read: Callable[[str], bytes], entries: List[Dict[str, Any]], ent
             continue
         check_changes(read, entries, log_entry, sheet, report)
     return sheet
+
+
+def check_sample(read: Callable[[str], bytes], entries: List[Dict[str, Any]], entry: Dict[str, Any],
+                 report: Report) -> None:
+    """The week's sample below the bar (sample.py): a sheet in every check, and the draw its entry states."""
+    from agoranome_inspector import sample as sample_lib
+
+    built = check_sheet(read, entries, entry, report)
+    if built is None:
+        return
+    b = entry["body"]
+    problems = sample_lib.check(entry, built, entries)
+    report.add(f"sample {b.get('id')}", not problems,
+               f"{b.get('drawn')} drawn from {b.get('pool')} under the bar of {b.get('under_payers_30d')} payers, "
+               f"signed apart from {(b.get('of') or {}).get('id')}" if not problems else "; ".join(problems))
 
 
 def check_restatement(read: Callable[[str], bytes], entries: List[Dict[str, Any]], entry: Dict[str, Any],
@@ -565,6 +584,40 @@ def recheck(sheet: Dict[str, Any], n: int, ask: Callable[[Dict[str, Any]], Dict[
     return {"asked": len(sample), "same": same, "differ": differ}
 
 
+def check_machine_files(source: str, read: Callable[[str], bytes], entries: List[Dict[str, Any]], report: Report, *,
+                        every: bool = False, pinned_kid: Optional[str] = None) -> None:
+    """index.json names only what the book signed, and each seller's rows file is a record that checks and holds
+    every row of its host on the newest sheet (machine.py). A site made before 3 Dec 2026 has neither: nothing to
+    check. Every host's file is checked with --all on a site on disk; a site read over the web checks 20 of them."""
+    from agoranome_inspector import archive, machine
+
+    try:
+        manifest = json.loads(read(archive.MANIFEST))
+    except Exception:   # noqa: BLE001 - nothing has moved yet
+        manifest = None
+    if manifest is not None:
+        problems = archive.check(manifest, entries)
+        report.add("archive.json", not problems,
+                   f"{len(manifest.get('files') or {}):,} older file(s) moved to release assets, each read from there "
+                   "and checked against the book" if not problems else "; ".join(problems[:5]))
+    try:
+        found = json.loads(read(machine.INDEX))
+    except Exception:   # noqa: BLE001 - absent on older sites
+        found = None
+    if found is not None:
+        problems = machine.check_index(found, entries)
+        report.add("index.json", not problems, "every file, hash and entry it names is the one the book signed"
+                   if not problems else "; ".join(problems[:5]))
+
+    def load(entry: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        return _load_sheet(read, entry, Report())
+
+    local = Path(source).is_dir()
+    for name, ok, detail in machine.check_rows(read, entries, load, every_host=every and local,
+                                               pinned_kid=pinned_kid):
+        report.add(name, ok, detail)
+
+
 def verify(source: str, sheet_id: Optional[str] = None, *, pinned_kid: Optional[str] = None,
            since: Optional[Dict[str, Any]] = None, every: bool = False, recheck_n: int = 0,
            chain_rpc: Optional[str] = None, post: Optional[Callable[[str, bytes], bytes]] = None,
@@ -625,6 +678,9 @@ def verify(source: str, sheet_id: Optional[str] = None, *, pinned_kid: Optional[
         check_bestbuy(read, entries, entry, report)
     for entry in entries_of("restatement", entries):
         check_restatement(read, entries, entry, report)
+    drawn = entries_of("sample", entries)
+    for entry in (drawn if every else drawn[-1:]):
+        check_sample(read, entries, entry, report)
     reported = entries_of("reports", entries)
     for entry in (reported if every else reported[-1:]):
         check_reports(read, entries, entry, report, chain_rpc, post)
@@ -636,6 +692,7 @@ def verify(source: str, sheet_id: Optional[str] = None, *, pinned_kid: Optional[
         report.add(f"shelf {entry['seq']}", not problems,
                    ", ".join(f"{c['name']} {c['grade']}" for c in entry["body"].get("shelves") or [])
                    + f" (rule {entry['body'].get('rule')}, recomputed)" if not problems else "; ".join(problems))
+    check_machine_files(source, read, entries, report, every=every, pinned_kid=pinned_kid)
     if recheck_n and sheet is not None and report.ok:
         if ask is None:
             from agoranome_inspector import mpp

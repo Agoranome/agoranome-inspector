@@ -133,6 +133,17 @@ def _say(text: str) -> None:
     print(f"model: {text}", file=sys.stderr)
 
 
+def _failed(use: str, e: BaseException, what: str) -> None:
+    """A call that failed, said so a run's summary shows it. On 30 Nov 2026 the weekly note and the buyer test both
+    ended "no answer (BadRequestError)" inside a green run, and nothing said why. Under GitHub Actions the line is
+    also a warning annotation, with the error's first words (never the key, which no error message carries)."""
+    detail = " ".join(str(getattr(e, "message", "") or e).split())[:200]
+    line = f"{use}: {what} ({type(e).__name__}{': ' + detail if detail else ''})"
+    _say(line)
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        print(f"::warning title=Model call failed::model: {line}", flush=True)
+
+
 def _client():
     try:
         import anthropic
@@ -192,7 +203,7 @@ def ask(use: str, system: str, user: str, *, max_tokens: int, effort: str = "med
             else:
                 message = client.beta.messages.create(**kwargs)
         except Exception as e:  # noqa: BLE001 - the reservation stands; the caller goes on without a model
-            _say(f"{use}: the call failed ({type(e).__name__}); its worst case stays reserved")
+            _failed(use, e, "the call failed; its worst case stays reserved")
             return None
         served = getattr(message, "model", None) or name
         usd = cost(message.usage, served)
@@ -207,5 +218,5 @@ def ask(use: str, system: str, user: str, *, max_tokens: int, effort: str = "med
         text = "".join(getattr(b, "text", "") for b in message.content if getattr(b, "type", "") == "text").strip()
         return text or None
     except Exception as e:  # noqa: BLE001 - no model failure may reach the caller
-        _say(f"{use}: no answer ({type(e).__name__})")
+        _failed(use, e, "no answer")
         return None
