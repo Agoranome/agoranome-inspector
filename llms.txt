@@ -6,20 +6,21 @@ Start at [index.json](https://inspector.agoranome.com/index.json): the newest sh
 
 ## Sheets
 
-- [mpp-2026-11-30](https://inspector.agoranome.com/sheets/mpp-2026-11-30.json) (mpp, rule mpp-1, 1,422 rows; [CSV](https://inspector.agoranome.com/sheets/mpp-2026-11-30.csv)): one row per listing, with `listed`, `seen` and `verdict`.
+- [mpp-2026-12-07](https://inspector.agoranome.com/sheets/mpp-2026-12-07.json) (mpp, rule mpp-1, 1,425 rows; [CSV](https://inspector.agoranome.com/sheets/mpp-2026-12-07.csv)): one row per listing, with `listed`, `seen` and `verdict`.
   One seller's rows, with Merkle proofs: https://inspector.agoranome.com/rows/mpp/<host>.json (the hosts are listed in https://inspector.agoranome.com/rows/mpp/index.json).
-  [pick table (the fair pick ranks it)](https://inspector.agoranome.com/picks/mpp-2026-11-30.json)
-  [change log](https://inspector.agoranome.com/changes/mpp-2026-11-30.json)
-  [operators (hosts that ask payment to one address)](https://inspector.agoranome.com/links/mpp-2026-11-30.json)
-- [x402-2026-11-30](https://inspector.agoranome.com/sheets/x402-2026-11-30.json) (x402, rule sheet-2, 3,796 rows; [CSV](https://inspector.agoranome.com/sheets/x402-2026-11-30.csv)): one row per listing, with `listed`, `seen` and `verdict`.
-  3,796 of the 91,149 listings in the index (4.2%) had 3 or more payers in 30 days and are on this sheet.
+  [pick table (the fair pick ranks it)](https://inspector.agoranome.com/picks/mpp-2026-12-07.json)
+  [change log](https://inspector.agoranome.com/changes/mpp-2026-12-07.json)
+  [operators (hosts that ask payment to one address)](https://inspector.agoranome.com/links/mpp-2026-12-07.json)
+- [x402-2026-12-07](https://inspector.agoranome.com/sheets/x402-2026-12-07.json) (x402, rule sheet-2, 3,745 rows; [CSV](https://inspector.agoranome.com/sheets/x402-2026-12-07.csv)): one row per listing, with `listed`, `seen` and `verdict`.
+  3,745 of the 46,821 listings in the index (8.0%) had 3 or more payers in 30 days and are on this sheet.
+  [A sample below the bar](https://inspector.agoranome.com/samples/x402-2026-12-07-sample.json): 300 listings drawn at random from the 42,995 with 1 to 2 payers in 30 days, asked the same way: 300 were asked, 293 gave an offer an agent can pay, and 276 of those asked what they list (94.2%). In no figure of the sheet.
   One seller's rows, with Merkle proofs: https://inspector.agoranome.com/rows/x402/<host>.json (the hosts are listed in https://inspector.agoranome.com/rows/x402/index.json).
-  [pick table (the fair pick ranks it)](https://inspector.agoranome.com/picks/x402-2026-11-30.json)
-  [change log](https://inspector.agoranome.com/changes/x402-2026-11-30.json)
-  [operators (hosts that ask payment to one address)](https://inspector.agoranome.com/links/mpp-2026-11-30.json)
-  [delivery signs from the chain](https://inspector.agoranome.com/signs/x402-2026-11-23.json)
+  [pick table (the fair pick ranks it)](https://inspector.agoranome.com/picks/x402-2026-12-07.json)
+  [change log](https://inspector.agoranome.com/changes/x402-2026-12-07.json)
+  [operators (hosts that ask payment to one address)](https://inspector.agoranome.com/links/mpp-2026-12-07.json)
+  [delivery signs from the chain](https://inspector.agoranome.com/signs/x402-2026-12-07.json)
 
-- [Best buys by kind of job](https://inspector.agoranome.com/best-buy/2026-11-30-0x6f4f8297e8.json)
+- [Best buys by kind of job](https://inspector.agoranome.com/best-buy/2026-12-07-0xd184766aef.json)
 
 ## Check it
 

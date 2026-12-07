@@ -1,10 +1,10 @@
 {
  "best_buy": {
-  "file": "best-buy/2026-11-30-0x6f4f8297e8.json",
-  "hash": "0x90d962580aee15c47c226656c13bac85aa4f2e5a407d785a52205c3701d71980",
+  "file": "best-buy/2026-12-07-0xd184766aef.json",
+  "hash": "0xd3bbf986f5cd6e9c624c61a49f9a6f6666dfee3cb116c5f13a07abf49269d24b",
   "rule": "best-buy-1",
-  "seq": 45,
-  "sha256": "0x6f4f8297e847e25377347dddcc4e206c1070e18859b1a48e854282ff9d2ffbe1"
+  "seq": 65,
+  "sha256": "0xd184766aefa0495ddbd2186e75e0399f4bb5f7d584a81826866dce26769b0866"
  },
  "book": {
   "file": "book.jsonl",
@@ -49,11 +49,11 @@
  "markets": {
   "mpp": {
    "changes": {
-    "file": "changes/mpp-2026-11-30.json",
-    "hash": "0xe5a5ff7e25a805bef47aec67a27a12155f8f4fefed379332e80b07517e640072",
-    "seq": 39,
-    "sha256": "0x945cb566f7b294696c620aeb13e187749c8ff59388abf89ab25701375610913c",
-    "since": "mpp-2026-11-23"
+    "file": "changes/mpp-2026-12-07.json",
+    "hash": "0xb2ee261f3eb5f6e727e751d9721bb2fa8dfa408de875e54ddf385cc5aa5bbc3d",
+    "seq": 57,
+    "sha256": "0x37eb20c291231bf58954d55d1eb6a94eda994f7af712042edf2fec6b3905fdf3",
+    "since": "mpp-2026-11-30"
    },
    "elsewhere": {
     "fair_pick": {
@@ -66,18 +66,18 @@
     "prices": "https://api.agoranome.com/v1/catalog"
    },
    "operators": {
-    "file": "links/mpp-2026-11-30.json",
-    "hash": "0x634dc4890844c4d07bc99cbe51f6aeb575fdc0088f17c9bcbabbcf0987c8a987",
-    "seq": 40,
-    "sha256": "0x29269dacb86d4aab1f371c6c384a05f993e850ddbbec8420633190a9f8c1f502"
+    "file": "links/mpp-2026-12-07.json",
+    "hash": "0x452e2093ffea618a3827e41bbea4812ef5c326346fed99f6af7d5538554a863a",
+    "seq": 58,
+    "sha256": "0xf4b400b31fb1721c8be27a946ca6663ee7bc53fd3d430fd92ad30018d0ce674e"
    },
    "pick": {
-    "file": "picks/mpp-2026-11-30.json",
-    "for_sheet": "mpp-2026-11-30",
-    "hash": "0x867dc96ddc6eb96c766464302db7567c3fefbc8db31253c8a75dadee54b2060a",
+    "file": "picks/mpp-2026-12-07.json",
+    "for_sheet": "mpp-2026-12-07",
+    "hash": "0x2813ef570cd5932ec20a2bad52be5e1b93ad573daf953f65dae45082cf9cf3ba",
     "rule": "pick-1",
-    "seq": 41,
-    "sha256": "0x752f9a479dabca885203557418fbc14cf894d4a08033107e943c757c0391b59a"
+    "seq": 59,
+    "sha256": "0x40afb5a077ba9a2e42fdeec880f56ea63c43db9f0bea9da09f6b4a521e1764f4"
    },
    "rows_by_host": {
     "check": "agoranome-inspector verify-record FILE --key KID",
@@ -86,76 +86,83 @@
     "index": "rows/mpp/index.json"
    },
    "sheet": {
-    "asked_from": "2026-11-30T19:29:21Z",
-    "asked_to": "2026-11-30T19:33:39Z",
-    "croissant": "croissant/mpp-2026-11-30.json",
+    "asked_from": "2026-12-07T19:46:33Z",
+    "asked_to": "2026-12-07T19:51:14Z",
+    "croissant": "croissant/mpp-2026-12-07.json",
     "csv": {
-     "file": "sheets/mpp-2026-11-30.csv",
-     "sha256": "0xc66731766e427cb87a1d3d58e274761c19e09c400ee3cf74f9b5522e295e3b08"
+     "file": "sheets/mpp-2026-12-07.csv",
+     "sha256": "0x6ffebc8cb85c0adf6c8e14e17c83039af55249be2412db783807a336a50e5353"
     },
-    "file": "sheets/mpp-2026-11-30.json",
-    "hash": "0x79bf828507f6de1f269ef65018cfdb01505670e4a01be670ed9480076be86d81",
-    "id": "mpp-2026-11-30",
-    "root": "0x9ad623e0d0bb5d89d59e55e8a076d612e55b0b99cf52972579b87b15ce7c0fe5",
-    "rows": 1422,
+    "file": "sheets/mpp-2026-12-07.json",
+    "hash": "0x275c01e5bcc27a6aba50608a75f7ca1e0574552aac51831a1c932078b2df1843",
+    "id": "mpp-2026-12-07",
+    "root": "0xf84ac948216c91526e290d3c5b16bdec1da4f58252cccc30d14e8d6c89caf359",
+    "rows": 1425,
     "rule": "mpp-1",
-    "seq": 38,
-    "sha256": "0x097c57373285d9d7f2c965cd4647a8bed3c6df5ab3f3c76412b0fa534095a65f",
-    "signed_at": "2026-11-30T19:33:39Z"
+    "seq": 56,
+    "sha256": "0x738b149c51e94c7b50b67506c32809a07c38d70e6d61c4fd566889e0b41623be",
+    "signed_at": "2026-12-07T19:51:14Z"
    },
    "summary": {
     "answer": {
-     "declined": 6,
-     "gone": 43,
-     "http_4xx": 11,
+     "declined": 3,
+     "gone": 63,
+     "http_4xx": 21,
      "http_5xx": 2,
-     "no_payment_asked": 17,
+     "no_payment_asked": 15,
      "not_asked": 489,
      "other": 17,
-     "payable": 583,
-     "unreachable": 5,
-     "unreadable_offer": 46,
-     "wants_input": 203
+     "payable": 552,
+     "unreachable": 6,
+     "unreadable_offer": 34,
+     "wants_input": 223
     },
-    "confirmed": 13,
+    "confirmed": 12,
     "fair_offer": 0,
-    "hosts": 101,
+    "hosts": 103,
     "matches_listing": {
-     "false": 13,
-     "null": 923,
-     "true": 486
+     "false": 12,
+     "null": 956,
+     "true": 457
     },
     "network": {
-     "null": 1422
+     "null": 1425
     },
     "pay_to": {
-     "not_listed": 583,
-     "null": 839
+     "not_listed": 552,
+     "null": 873
     },
     "price": {
-     "above_listed": 13,
-     "as_listed": 476,
-     "below_listed": 10,
-     "not_listed": 84,
-     "null": 839
+     "above_listed": 12,
+     "as_listed": 452,
+     "below_listed": 5,
+     "not_listed": 83,
+     "null": 873
     },
-    "rows": 1422
+    "rows": 1425
    }
   },
   "x402": {
    "changes": {
-    "file": "changes/x402-2026-11-30.json",
-    "hash": "0x47d51732e8a962ddddcc6ca578a21076bcb29d0d052069d1446db72a3ede753b",
-    "seq": 35,
-    "sha256": "0xc30f7b1298088ccf5641bd44045a3af47865ea342249eefa28acf35980b85d9d",
-    "since": "x402-2026-11-23"
+    "file": "changes/x402-2026-12-07.json",
+    "hash": "0x0e709e1d7504dab123fc3279dafb0c936129829d2633030bf9af17e1ce0d33d2",
+    "seq": 52,
+    "sha256": "0x7b2a4bf7cfab3b39a9254e500d7a61bc2976feeefb3c1b831799fa54df31c502",
+    "since": "x402-2026-11-30"
    },
    "coverage": {
     "index": "https://api.cdp.coinbase.com/platform/v2/x402/discovery/resources",
-    "index_listings": 91149,
+    "index_listings": 46821,
+    "left": {
+     "left": 883,
+     "min_payers_30d": 3,
+     "not_in_index": 118,
+     "since": "x402-2026-11-30",
+     "under_bar": 765
+    },
     "min_payers_30d": 3,
-    "rows": 3796,
-    "share": "4.2%"
+    "rows": 3745,
+    "share": "8.0%"
    },
    "elsewhere": {
     "fair_pick": {
@@ -180,18 +187,18 @@
     }
    },
    "operators": {
-    "file": "links/mpp-2026-11-30.json",
-    "hash": "0x634dc4890844c4d07bc99cbe51f6aeb575fdc0088f17c9bcbabbcf0987c8a987",
-    "seq": 40,
-    "sha256": "0x29269dacb86d4aab1f371c6c384a05f993e850ddbbec8420633190a9f8c1f502"
+    "file": "links/mpp-2026-12-07.json",
+    "hash": "0x452e2093ffea618a3827e41bbea4812ef5c326346fed99f6af7d5538554a863a",
+    "seq": 58,
+    "sha256": "0xf4b400b31fb1721c8be27a946ca6663ee7bc53fd3d430fd92ad30018d0ce674e"
    },
    "pick": {
-    "file": "picks/x402-2026-11-30.json",
-    "for_sheet": "x402-2026-11-30",
-    "hash": "0x5153aaa077ca509488f8c2c7e53f63b3794ffd720bb33b6fc344d3e1679147ea",
+    "file": "picks/x402-2026-12-07.json",
+    "for_sheet": "x402-2026-12-07",
+    "hash": "0x7d68a226875c7853f37a3079fba1386a51b6c96f8d6de37bc0fbab70321c33ef",
     "rule": "pick-1",
-    "seq": 37,
-    "sha256": "0x4d4cfd5f4fafd4b9a096a3c0e8bf66a5fc6d06fac5cca5f349864cd7630e5005"
+    "seq": 54,
+    "sha256": "0x125bb1bb0f3b91f7006554dfa5d62f12a80a207872f4ab33344a7800f9c7ff52"
    },
    "rows_by_host": {
     "check": "agoranome-inspector verify-record FILE --key KID",
@@ -199,77 +206,95 @@
     "folder": "rows/x402/",
     "index": "rows/x402/index.json"
    },
-   "sheet": {
-    "asked_from": "2026-11-30T19:25:24Z",
-    "asked_to": "2026-11-30T19:29:18Z",
-    "croissant": "croissant/x402-2026-11-30.json",
+   "sample": {
     "csv": {
-     "file": "sheets/x402-2026-11-30.csv",
-     "sha256": "0x561ce3a3d4d8b881b52b2a601d50b28a75d8ad5854e2771db34f7718a4ca1d7b"
+     "file": "samples/x402-2026-12-07-sample.csv",
+     "sha256": "0xddab70bda85dac73eeef992a14d37f2b316bc65d3c42eb9ddd0844796be8e6c4"
     },
-    "file": "sheets/x402-2026-11-30.json",
-    "hash": "0x82e9167b36995229e463c05f1c6efedd29ead1802d94f1aa4a892e12c5d63e36",
-    "id": "x402-2026-11-30",
-    "root": "0x63c24eabc055e90f82c1568b925efa47a7650923dc7a17b3d41f84ead945d8ff",
-    "rows": 3796,
+    "drawn": 300,
+    "file": "samples/x402-2026-12-07-sample.json",
+    "hash": "0x59123e86f559087377a91e90e060d3fd26917e8575be366fb8dfb063215a5f66",
+    "id": "x402-2026-12-07-sample",
+    "pool": 42995,
+    "seq": 55,
+    "sha256": "0xd8509c797fa7ddedab3a91f543a79157b637fb7c08719eb6aac7947769bf8ca8",
+    "words": "300 listings drawn at random from the 42,995 with 1 to 2 payers in 30 days, asked the same way: 300 were asked, 293 gave an offer an agent can pay, and 276 of those asked what they list (94.2%). In no figure of the sheet."
+   },
+   "sheet": {
+    "asked_from": "2026-12-07T19:42:03Z",
+    "asked_to": "2026-12-07T19:46:05Z",
+    "croissant": "croissant/x402-2026-12-07.json",
+    "csv": {
+     "file": "sheets/x402-2026-12-07.csv",
+     "sha256": "0x3c4b17034eeea5f59805ffa72f2bc0cabe131efd42837fe7837d1f53451924e6"
+    },
+    "file": "sheets/x402-2026-12-07.json",
+    "hash": "0x84489b6ffbb3fb83caf78c32f05f36c153c6300f76ab802e190d0df5faa5f969",
+    "id": "x402-2026-12-07",
+    "root": "0xd58086745d9c6f94ca5c1409f277d5a28bb41256d8683f6c192178bc9f5b80eb",
+    "rows": 3745,
     "rule": "sheet-2",
-    "seq": 34,
-    "sha256": "0x80de85fae99fc4253e1e53194ec772c3566f126df4a9ddb4e14b0cf3c6b5ddd4",
-    "signed_at": "2026-11-30T19:29:19Z"
+    "seq": 51,
+    "sha256": "0x43c458918df9f83ac4014804e712ec614cd6d5b531c1c4174b8d1fc2dccde8d4",
+    "signed_at": "2026-12-07T19:46:31Z"
    },
    "signs": {
     "complete": true,
-    "file": "signs/x402-2026-11-23.json",
-    "for_sheet": "x402-2026-11-23",
-    "hash": "0x999b5c8d09440db073ccb5bc6b42cb7d95ece6efefc1bfdf7ca94c3dc4076c95",
-    "seq": 28,
-    "sha256": "0xe4e36da7a78e6c231ad8b2508f76b32d7f3087b269631684b07ff17688a728c7"
+    "file": "signs/x402-2026-12-07.json",
+    "for_sheet": "x402-2026-12-07",
+    "hash": "0x8c5dac50e62179a3bb2dba0e88cc862faa1d7eb36061ba08d3b7a2ad68c3ef7c",
+    "seq": 60,
+    "sha256": "0x4c2f361f0d4807455e9bdea3525b725be4b20fc67e86a4b2d4991bdea8e20623"
    },
    "summary": {
     "answer": {
-     "gone": 38,
-     "http_4xx": 32,
-     "http_5xx": 16,
-     "no_payment_asked": 7,
+     "gone": 29,
+     "http_4xx": 30,
+     "http_5xx": 1,
+     "no_payment_asked": 5,
      "other": 2,
-     "payable": 3677,
-     "unreachable": 10,
-     "unreadable_offer": 14
+     "payable": 3665,
+     "unreachable": 6,
+     "unreadable_offer": 7
     },
-    "confirmed": 117,
+    "confirmed": 106,
     "fair_offer": 1,
     "floating": {
-     "above_listed": 122,
-     "as_listed": 362,
-     "below_listed": 39,
-     "listed_option_missing": 3,
-     "null": 3267,
-     "varies": 3
+     "above_listed": 55,
+     "as_listed": 333,
+     "below_listed": 49,
+     "listed_option_missing": 2,
+     "null": 3304,
+     "varies": 2
     },
-    "hosts": 1712,
+    "hosts": 1819,
     "matches_listing": {
-     "false": 91,
-     "null": 145,
-     "true": 3560
+     "false": 86,
+     "null": 100,
+     "true": 3559
     },
     "network": {
-     "mainnet": 3671,
-     "null": 119,
-     "testnet_only": 6
+     "mainnet": 3658,
+     "null": 80,
+     "testnet_only": 7
     },
     "pay_to": {
-     "as_listed": 3634,
-     "different": 43,
-     "null": 119
+     "as_listed": 3608,
+     "different": 55,
+     "listed_option_missing": 1,
+     "null": 80,
+     "varies": 1
     },
     "price": {
-     "above_listed": 57,
-     "as_listed": 3560,
-     "below_listed": 34,
-     "input_priced": 26,
-     "null": 119
+     "above_listed": 32,
+     "as_listed": 3577,
+     "below_listed": 35,
+     "input_priced": 19,
+     "listed_option_missing": 1,
+     "null": 80,
+     "varies": 1
     },
-    "rows": 3796
+    "rows": 3745
    }
   }
  },
